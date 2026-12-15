@@ -1,15 +1,15 @@
 import type { ContributionStatus } from '@colectia/domain';
 import { ContributionStatusLabel } from '@colectia/domain';
 
+/** Logo minimalista de Colectia: "C" índigo con punto esmeralda (Stitch). */
 export function LogoMark({ size = 'md' }: { size?: 'sm' | 'md' }) {
-  const box = size === 'sm' ? 'w-9 h-9 rounded-md' : 'w-12 h-12 rounded-lg';
+  const px = size === 'sm' ? 36 : 48;
   return (
-    <div className={`${box} bg-primary text-on-primary flex items-center justify-center shrink-0 shadow-sm`}>
-      <svg width={size === 'sm' ? 20 : 26} height={size === 'sm' ? 20 : 26} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M12 3L4 7.5V16.5L12 21L20 16.5V7.5L12 3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-        <path d="M12 12L20 7.5M12 12V21M12 12L4 7.5" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
-      </svg>
-    </div>
+    <svg width={px} height={px} viewBox="0 0 1024 1024" role="img" aria-label="Colectia" className="shrink-0 rounded-[20%] shadow-sm ring-1 ring-outline-variant/60">
+      <rect width="1024" height="1024" rx="200" className="fill-surface-container-low" />
+      <path d="M685.6 324.7A252 252 0 1 0 685.6 699.3" fill="none" stroke="currentColor" strokeWidth="90" strokeLinecap="round" className="text-primary" />
+      <circle cx="706" cy="512" r="97" className="fill-secondary" />
+    </svg>
   );
 }
 
