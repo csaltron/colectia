@@ -1,5 +1,10 @@
 import type { Metadata } from 'next';
+import { Instrument_Sans, Plus_Jakarta_Sans, Spline_Sans_Mono } from 'next/font/google';
 import './globals.css';
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-jakarta' });
+const instrument = Instrument_Sans({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-instrument' });
+const splineMono = Spline_Sans_Mono({ subsets: ['latin'], weight: ['500'], variable: '--font-spline-mono' });
 
 export const metadata: Metadata = {
   title: 'Colectia',
@@ -8,13 +13,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es-CL" className="h-full antialiased">
-      <body className="min-h-full bg-slate-50 text-slate-900">
-        <header className="border-b bg-white">
-          <div className="mx-auto max-w-4xl px-4 py-3 font-semibold">Colectia</div>
-        </header>
-        <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
-      </body>
+    <html lang="es-CL" className={`${jakarta.variable} ${instrument.variable} ${splineMono.variable} h-full antialiased`}>
+      <body className="min-h-full font-body">{children}</body>
     </html>
   );
 }

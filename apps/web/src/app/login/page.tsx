@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { AuthFrame } from '@/components/auth-frame';
+import { buttonPrimary, inputClass, Notice } from '@/components/ui';
 import { api } from '@/lib/api';
 
 export default function LoginPage() {
@@ -18,27 +20,35 @@ export default function LoginPage() {
     }
   }
 
-  if (state === 'sent') {
-    return <p>Revisa tu correo: te enviamos un enlace para ingresar. Vence en 15 minutos.</p>;
-  }
-
   return (
-    <form onSubmit={submit} className="max-w-sm space-y-3">
-      <h1 className="text-xl font-semibold">Ingresar</h1>
-      <label className="block text-sm">
-        Correo electrónico
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded border px-3 py-2"
-        />
-      </label>
-      <button disabled={state === 'sending'} className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
-        Enviar enlace
-      </button>
-      {state === 'error' && <p className="text-sm text-red-600">No pudimos enviar el enlace. Intenta de nuevo.</p>}
-    </form>
+    <AuthFrame>
+      {state === 'sent' ? (
+        <Notice>
+          Te enviamos un enlace a <strong>{email}</strong> para ingresar. Vence en 15 minutos y sirve una sola vez.
+        </Notice>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+          <p className="text-body-md text-on-surface-variant">
+            Sin contraseñas: te enviamos un enlace de acceso a tu correo.
+          </p>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-label-sm text-on-surface">Correo electrónico</span>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="tu.correo@ejemplo.cl"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <button disabled={state === 'sending'} className={`${buttonPrimary} w-full`}>
+            {state === 'sending' ? 'Enviando…' : 'Enviar enlace de acceso'}
+          </button>
+          {state === 'error' && <Notice tone="error">No pudimos enviar el enlace. Intenta de nuevo.</Notice>}
+        </form>
+      )}
+    </AuthFrame>
   );
 }

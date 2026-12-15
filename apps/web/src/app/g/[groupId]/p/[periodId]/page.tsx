@@ -8,7 +8,7 @@ async function Content({ params }: { params: Promise<{ groupId: string; periodId
 
 export default function PeriodPage(props: { params: Promise<{ groupId: string; periodId: string }> }) {
   return (
-    <Suspense fallback={<p>Cargando…</p>}>
+    <Suspense fallback={<p className="p-gutter-lg text-body-md text-on-surface-variant">Cargando…</p>}>
       <Content params={props.params} />
     </Suspense>
   );
