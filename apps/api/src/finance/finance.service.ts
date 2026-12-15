@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  assertAllocationsMatch,
   assertCanVoid,
+  type ClosePeriodInput,
   assertDateInPeriod,
   assertPaymentAllowed,
   assertPeriodOpen,
@@ -225,5 +227,51 @@ export class FinanceService {
     await this.prisma.auditLog.create({
       data: { groupId, actorId, action: 'activity.status', entity: 'Activity', entityId: activityId, before: { status: activity.status }, after: { status } },
     });
+  }
+
+  /**
+   * Cierre del período (PRD 5.9): congela el período, registra saldo final y destino de excedentes.
+   * Un traspaso crea (o suma al) fondo inicial del período siguiente.
+   */
+  async closePeriod(groupId: string, actorId: string, periodId: string, input: ClosePeriodInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const period = await tx.period.findFirst({ where: { id: periodId, groupId } });
+      if (!period) throw new NotFoundException('Período no encontrado.');
+      assertPeriodOpen(period.status === 'CLOSED');
+      const movements = await tx.movement.findMany({ where: { periodId }, select: { type: true, amount: true, status: true } });
+      const { balance } = computeBalance(period.openingBalance, movements);
+      assertAllocationsMatch(balance, input.allocations);
+
+      const closure = await tx.periodClosure.create({
+        data: {
+          periodId,
+          finalBalance: balance,
+          closedById: actorId,
+          notes: input.notes,
+          allocations: { create: input.allocations.map((a) => ({ destination: a.destination, amount: a.amount, note: a.note })) },
+        },
+        include: { allocations: true },
+      });
+      await tx.period.update({ where: { id: periodId }, data: { status: 'CLOSED', closedAt: new Date() } });
+
+      let nextPeriodId: string | undefined;
+      const carry = input.allocations.find((a) => a.destination === 'CARRY_OVER');
+      if (carry) {
+        const next = await tx.period.upsert({
+          where: { groupId_year: { groupId, year: period.year + 1 } },
+          update: { openingBalance: { increment: carry.amount } },
+          create: { groupId, year: period.year + 1, openingBalance: carry.amount },
+        });
+        nextPeriodId = next.id;
+      }
+      await tx.auditLog.create({
+        data: { groupId, actorId, action: 'period.close', entity: 'Period', entityId: periodId, after: { finalBalance: balance, allocations: input.allocations, nextPeriodId } },
+      });
+      return { closure, nextPeriodId };
+    }, SERIALIZABLE);
+  }
+
+  getClosure(periodId: string) {
+    return this.prisma.periodClosure.findUnique({ where: { periodId }, include: { allocations: true } });
   }
 }

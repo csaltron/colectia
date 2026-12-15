@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { buildReport, formatClp, type Report, type ReportMovement } from '@colectia/domain';
+import { buildReport, formatClp, SurplusDestinationLabel, type Report, type ReportMovement, type SurplusDestination } from '@colectia/domain';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -16,6 +16,7 @@ export interface ReportContext {
   schoolName: string;
   year: number;
   generatedAt: Date;
+  closure: { finalBalance: number; notes: string | null; createdAt: Date; allocations: { destination: SurplusDestination; amount: number; note: string | null }[] } | null;
 }
 
 @Injectable()
@@ -23,7 +24,7 @@ export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async build(groupId: string, periodId: string, from?: string, to?: string): Promise<ReportContext> {
-    const period = await this.prisma.period.findFirst({ where: { id: periodId, groupId }, include: { group: { include: { school: true } } } });
+    const period = await this.prisma.period.findFirst({ where: { id: periodId, groupId }, include: { group: { include: { school: true } }, closure: { include: { allocations: true } } } });
     if (!period) throw new NotFoundException('Período no encontrado.');
     const f = from ?? `${period.year}-01-01`;
     const t = to ?? `${period.year}-12-31`;
@@ -50,6 +51,7 @@ export class ReportsService {
       schoolName: period.group.school.name,
       year: period.year,
       generatedAt: new Date(),
+      closure: period.closure,
     };
   }
 
@@ -147,6 +149,20 @@ export class ReportsService {
         [{ label: 'Fecha', w: 0.13 }, { label: 'Descripción', w: 0.37 }, { label: 'Motivo', w: 0.32 }, { label: 'Monto', w: 0.18, align: 'right' }],
         r.voided.map((m) => ({ cells: [shortDate(m.occurredOn), m.description, m.voidReason ?? '', formatClp(m.amount)], color: MUTED })),
       );
+    }
+
+    if (ctx.closure) {
+      section('Cierre del período y destino de excedentes');
+      doc.fillColor('#1A1B21').font('Helvetica').fontSize(9)
+        .text(`Período cerrado el ${shortDate(iso(ctx.closure.createdAt))} con saldo final ${formatClp(ctx.closure.finalBalance)}.`, left, doc.y);
+      doc.moveDown(0.4);
+      if (ctx.closure.allocations.length) {
+        table(
+          [{ label: 'Destino', w: 0.4 }, { label: 'Detalle', w: 0.4 }, { label: 'Monto', w: 0.2, align: 'right' }],
+          ctx.closure.allocations.map((a) => ({ cells: [SurplusDestinationLabel[a.destination], a.note ?? '', formatClp(a.amount)] })),
+        );
+      }
+      if (ctx.closure.notes) doc.moveDown(0.4).fillColor(MUTED).fontSize(8.5).text(ctx.closure.notes, left, doc.y);
     }
 
     doc.end();

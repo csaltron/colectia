@@ -5,7 +5,8 @@ export type DomainErrorCode =
   | 'OVERPAYMENT'
   | 'CONTRIBUTION_NOT_PAYABLE'
   | 'FORBIDDEN'
-  | 'DATE_OUTSIDE_PERIOD';
+  | 'DATE_OUTSIDE_PERIOD'
+  | 'ALLOCATION_MISMATCH';
 
 export class DomainError extends Error {
   constructor(

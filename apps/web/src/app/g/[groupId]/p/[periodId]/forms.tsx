@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatClp, overdraftWarning } from '@colectia/domain';
+import { formatClp, overdraftWarning, SurplusDestination, SurplusDestinationLabel } from '@colectia/domain';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api, API_URL } from '@/lib/api';
 
@@ -348,6 +348,93 @@ export function ReportDialog({ groupId, periodId, year, onClose }: { groupId: st
         <a aria-disabled={!valid} href={valid ? href('xlsx') : undefined} className={buttonSecondary}>Descargar Excel</a>
         <a aria-disabled={!valid} href={valid ? href('pdf') : undefined} target="_blank" rel="noreferrer" className={buttonPrimary}>Ver PDF</a>
       </div>
+    </Dialog>
+  );
+}
+
+/** Cierre del período con destino de excedentes (PRD 5.9). Irreversible. */
+export function CloseDialog({
+  groupId,
+  periodId,
+  year,
+  balance,
+  onClose,
+  onSaved,
+}: {
+  groupId: string;
+  periodId: string;
+  year: number;
+  balance: number;
+  onClose: () => void;
+  onSaved: (nextPeriodId?: string) => void;
+}) {
+  const dests = Object.values(SurplusDestination);
+  const [amounts, setAmounts] = useState<Record<string, string>>({ CARRY_OVER: balance > 0 ? String(balance) : '' });
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [generalNote, setGeneralNote] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const allocations = dests
+    .map((d) => ({ destination: d, amount: parseClpInput(amounts[d] ?? ''), note: notes[d] || undefined }))
+    .filter((a) => a.amount > 0);
+  const total = allocations.reduce((t, a) => t + a.amount, 0);
+  const surplus = Math.max(balance, 0);
+  const matches = total === surplus;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ nextPeriodId?: string }>(`/groups/${groupId}/periods/${periodId}/close`, {
+        method: 'POST',
+        body: JSON.stringify({ allocations, notes: generalNote || undefined }),
+      });
+      onSaved(res.nextPeriodId);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={`Cerrar período ${year}`} onClose={onClose}>
+      <div className="rounded-md bg-surface-container-low p-3 flex items-center justify-between">
+        <span className="text-label-lg text-on-surface-variant">Saldo final</span>
+        <span className={`font-headline font-semibold text-headline-md tabular-nums ${balance < 0 ? 'text-error' : 'text-on-surface'}`}>{formatClp(balance)}</span>
+      </div>
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        {surplus > 0 ? (
+          <>
+            <p className="text-body-md text-on-surface-variant">Define el destino del excedente. Puedes combinar destinos; deben sumar exactamente el saldo final.</p>
+            {dests.map((d) => (
+              <div key={d} className="grid grid-cols-12 gap-gutter-sm items-end">
+                <div className="col-span-5"><Field label={SurplusDestinationLabel[d]}><input inputMode="numeric" placeholder="0" value={amounts[d] ?? ''} onChange={(e) => setAmounts({ ...amounts, [d]: e.target.value })} className={`${inputClass} tabular-nums`} /></Field></div>
+                <div className="col-span-7"><Field label="Detalle (opcional)"><input placeholder={d === 'REFUND_FAMILIES' ? '$1.000 por familia' : ''} value={notes[d] ?? ''} onChange={(e) => setNotes({ ...notes, [d]: e.target.value })} className={inputClass} /></Field></div>
+              </div>
+            ))}
+            <p className={`text-label-lg tabular-nums ${matches ? 'text-secondary' : 'text-warning'}`}>
+              Asignado {formatClp(total)} de {formatClp(surplus)}{matches ? '' : ` · faltan ${formatClp(surplus - total)}`}
+            </p>
+          </>
+        ) : (
+          <Notice>No hay excedente que distribuir. {balance < 0 ? 'El déficit quedará registrado en la rendición final.' : ''}</Notice>
+        )}
+        <Field label="Observaciones (opcional)">
+          <input placeholder="Acordado en reunión de apoderados del 2 de diciembre" value={generalNote} onChange={(e) => setGeneralNote(e.target.value)} className={inputClass} />
+        </Field>
+        <label className="flex items-start gap-gutter-sm text-body-md text-on-surface">
+          <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1 accent-primary" />
+          <span>Entiendo que el período quedará cerrado: se podrá consultar y descargar su rendición, pero no modificar.</span>
+        </label>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy || !confirm || !matches} className={buttonPrimary}>{busy ? 'Cerrando…' : 'Cerrar período'}</button>
+        </div>
+      </form>
     </Dialog>
   );
 }

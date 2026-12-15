@@ -130,18 +130,19 @@ model Group {
 }
 
 model Period {
-  id             String         @id @default(cuid())
+  id             String             @id @default(cuid())
   groupId        String
-  group          Group          @relation(fields: [groupId], references: [id])
+  group          Group              @relation(fields: [groupId], references: [id])
   year           Int
-  openingBalance Int            @default(0)
-  status         PeriodStatus   @default(OPEN)
+  openingBalance Int                @default(0)
+  status         PeriodStatus       @default(OPEN)
   closedAt       DateTime?
-  createdAt      DateTime       @default(now())
+  createdAt      DateTime           @default(now())
   plans          ContributionPlan[]
   contributions  Contribution[]
   movements      Movement[]
   activities     Activity[]
+  closure        PeriodClosure?
 
   @@unique([groupId, year])
 }
@@ -309,4 +310,32 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([groupId, createdAt])
+}
+
+enum SurplusDestination {
+  REFUND_FAMILIES
+  CARRY_OVER
+  COMMON_FUND
+  CLOSING_ACTIVITY
+}
+
+/// Cierre del período (PRD 5.9): saldo final y destino registrado de excedentes (regla 9).
+model PeriodClosure {
+  id           String              @id @default(cuid())
+  periodId     String              @unique
+  period       Period              @relation(fields: [periodId], references: [id])
+  finalBalance Int
+  closedById   String
+  notes        String?
+  createdAt    DateTime            @default(now())
+  allocations  SurplusAllocation[]
+}
+
+model SurplusAllocation {
+  id          String             @id @default(cuid())
+  closureId   String
+  closure     PeriodClosure      @relation(fields: [closureId], references: [id])
+  destination SurplusDestination
+  amount      Int
+  note        String?
 }

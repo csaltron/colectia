@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertAllocationsMatch,
   buildReport,
   summarizeActivityBudget,
   assertDateInPeriod,
@@ -150,5 +151,18 @@ describe('rendición', () => {
       { type: 'EXPENSE', category: 'Transporte', total: 10_000 },
     ]);
     expect(r.withoutReceipt).toBe(1);
+  });
+});
+
+describe('cierre y excedentes', () => {
+  it('exige que los destinos sumen el excedente', () => {
+    expect(() => assertAllocationsMatch(100_000, [{ destination: 'CARRY_OVER', amount: 60_000 }, { destination: 'REFUND_FAMILIES', amount: 40_000 }])).not.toThrow();
+    expect(() => assertAllocationsMatch(100_000, [{ destination: 'CARRY_OVER', amount: 90_000 }])).toThrow(/Deben coincidir/);
+    expect(() => assertAllocationsMatch(100_000, [])).toThrow();
+    expect(() => assertAllocationsMatch(100_000, [{ destination: 'CARRY_OVER', amount: 50_000 }, { destination: 'CARRY_OVER', amount: 50_000 }])).toThrow(/una sola vez/);
+  });
+  it('sin excedente no se asignan destinos', () => {
+    expect(() => assertAllocationsMatch(0, [])).not.toThrow();
+    expect(() => assertAllocationsMatch(-5_000, [{ destination: 'COMMON_FUND', amount: 1 }])).toThrow(/No hay excedente/);
   });
 });

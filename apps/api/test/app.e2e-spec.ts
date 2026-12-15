@@ -255,4 +255,34 @@ describe('Colectia API (e2e)', () => {
     expect(list.body[0]).toMatchObject({ name: 'Paseo fin de año', budget: 50_000, spent: 30_000, remaining: 20_000, executionRate: 60 });
     await http().post(`/groups/${gid}/activities/${act.body.id}/status`).set('Cookie', cookie).send({ status: 'DONE' }).expect(204);
   });
+
+  it('cierre de período con destino de excedentes y traspaso', async () => {
+    const http = () => request(app.getHttpServer());
+    const email = `cierre-${Date.now()}@e2e.cl`;
+    await prisma.user.create({ data: { email } });
+    const cookie = await login(email);
+    const { groupId: gid, periodId: pid } = (
+      await http().post('/groups').set('Cookie', cookie).send({ schoolName: 'Colegio C', groupName: 'Curso C', year: 2027, openingBalance: 100_000 }).expect(201)
+    ).body;
+    const cat = (await http().get(`/groups/${gid}/categories`).set('Cookie', cookie)).body.find((c: { name: string }) => c.name === 'Regalos');
+    await http().post(`/groups/${gid}/movements`).set('Cookie', cookie)
+      .send({ periodId: pid, type: 'EXPENSE', amount: 30_000, occurredOn: '2027-12-10', description: 'Regalo profesora', categoryId: cat.id }).expect(201);
+
+    const bad = await http().post(`/groups/${gid}/periods/${pid}/close`).set('Cookie', cookie)
+      .send({ allocations: [{ destination: 'CARRY_OVER', amount: 60_000 }] }).expect(422);
+    expect(bad.body.code).toBe('ALLOCATION_MISMATCH');
+
+    const ok = await http().post(`/groups/${gid}/periods/${pid}/close`).set('Cookie', cookie)
+      .send({ allocations: [{ destination: 'CARRY_OVER', amount: 50_000 }, { destination: 'REFUND_FAMILIES', amount: 20_000, note: '$1.000 por familia' }] }).expect(201);
+    expect(ok.body.closure.finalBalance).toBe(70_000);
+    const next = await prisma.period.findUniqueOrThrow({ where: { id: ok.body.nextPeriodId } });
+    expect([next.year, next.openingBalance, next.status]).toEqual([2028, 50_000, 'OPEN']);
+
+    const closed = await http().post(`/groups/${gid}/movements`).set('Cookie', cookie)
+      .send({ periodId: pid, type: 'EXPENSE', amount: 1_000, occurredOn: '2027-12-20', description: 'Tarde', categoryId: cat.id }).expect(422);
+    expect(closed.body.code).toBe('PERIOD_CLOSED');
+    await http().post(`/groups/${gid}/periods/${pid}/close`).set('Cookie', cookie).send({ allocations: [] }).expect(422);
+    const closure = await http().get(`/groups/${gid}/periods/${pid}/closure`).set('Cookie', cookie).expect(200);
+    expect(closure.body.allocations).toHaveLength(2);
+  });
 });

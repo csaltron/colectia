@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { can, formatClp, Permission, type ContributionStatus, type Role } from '@colectia/domain';
+import { can, formatClp, Permission, SurplusDestinationLabel, type ContributionStatus, type Role, type SurplusDestination } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
-import { MovementDialog, PlanDialog, ReportDialog, VoidDialog } from './forms';
+import { CloseDialog, MovementDialog, PlanDialog, ReportDialog, VoidDialog } from './forms';
+import { useRouter } from 'next/navigation';
 import { groupLinks } from '@/components/nav';
 
 interface Summary {
@@ -48,7 +49,15 @@ type DialogState =
   | { kind: 'void'; movement: Movement }
   | { kind: 'plan' }
   | { kind: 'report' }
+  | { kind: 'close' }
   | null;
+
+interface Closure {
+  finalBalance?: number;
+  notes?: string | null;
+  createdAt?: string;
+  allocations?: { id: string; destination: SurplusDestination; amount: number; note: string | null }[];
+}
 
 /** Fecha corta según el sistema de diseño: "14 may 2026". */
 const shortDate = (iso: string) =>
@@ -67,7 +76,8 @@ function Kpi({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function Dashboard({ groupId, periodId }: { groupId: string; periodId: string }) {
-  const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem } | null>(null);
+  const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem; closure: Closure } | null>(null);
+  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
 
@@ -78,8 +88,9 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       api<Contribution[]>(`${base}/contributions`),
       api<Movement[]>(`${base}/movements`),
       api<GroupItem[]>('/me/groups'),
+      api<Closure>(`${base}/closure`),
     ])
-      .then(([s, c, m, gs]) => setData({ s, c, m, g: gs.find((x) => x.id === groupId) }))
+      .then(([s, c, m, gs, closure]) => setData({ s, c, m, g: gs.find((x) => x.id === groupId), closure }))
       .catch((e: Error) => setError(e.message));
   }, [groupId, periodId]);
 
@@ -93,6 +104,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
   const open = data?.s.period.status !== 'CLOSED';
   const canWrite = open && can(roles, Permission.MOVEMENTS_WRITE);
   const canPlan = open && can(roles, Permission.CONTRIBUTIONS_MANAGE);
+  const canClose = open && can(roles, Permission.PERIOD_MANAGE);
 
   const context: ShellContext | undefined = data
     ? {
@@ -110,6 +122,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       actions={
         <>
           {data && <button onClick={() => setDialog({ kind: 'report' })} className={buttonSecondary}>Rendición</button>}
+          {canClose && <button onClick={() => setDialog({ kind: 'close' })} className={buttonSecondary}>Cerrar período</button>}
           {canPlan && <button onClick={() => setDialog({ kind: 'plan' })} className={buttonSecondary}>Nueva cuota</button>}
           {canWrite && <button onClick={() => setDialog({ kind: 'movement' })} className={buttonPrimary}>+ Nuevo movimiento</button>}
         </>
@@ -131,6 +144,20 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
         />
       )}
       {dialog?.kind === 'void' && <VoidDialog groupId={groupId} movement={dialog.movement} onClose={() => setDialog(null)} onSaved={saved} />}
+      {data && dialog?.kind === 'close' && (
+        <CloseDialog
+          groupId={groupId}
+          periodId={periodId}
+          year={data.s.period.year}
+          balance={data.s.balance}
+          onClose={() => setDialog(null)}
+          onSaved={(next) => {
+            setDialog(null);
+            load();
+            if (next && window.confirm('Período cerrado. ¿Ir al período siguiente, que recibió el traspaso?')) router.push(`/g/${groupId}/p/${next}`);
+          }}
+        />
+      )}
       {data && dialog?.kind === 'report' && (
         <ReportDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} />
       )}
@@ -145,6 +172,7 @@ function Content({
   s,
   c,
   m,
+  closure,
   groupId,
   canWrite,
   onAction,
@@ -153,6 +181,7 @@ function Content({
   s: Summary;
   c: Contribution[];
   m: Movement[];
+  closure: Closure;
   groupId: string;
   canWrite: boolean;
   onAction: (d: DialogState) => void;
@@ -161,7 +190,24 @@ function Content({
   const rate = s.collection.collectionRate;
   return (
     <>
-      {s.period.status === 'CLOSED' && <Notice>Este período está cerrado. Puedes consultarlo, pero no modificarlo.</Notice>}
+      {s.period.status === 'CLOSED' && (
+        <Card className="flex flex-col gap-gutter-sm">
+          <h2 className="font-headline font-semibold text-title-md text-on-surface">Período cerrado</h2>
+          <p className="text-body-md text-on-surface-variant">
+            Saldo final {formatClp(closure.finalBalance ?? s.balance)}. Puedes consultarlo y descargar su rendición, pero no modificarlo.
+          </p>
+          {closure.allocations && closure.allocations.length > 0 && (
+            <ul className="flex flex-wrap gap-gutter-sm">
+              {closure.allocations.map((a) => (
+                <li key={a.id} className="px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container text-label-sm tabular-nums">
+                  {SurplusDestinationLabel[a.destination]}: {formatClp(a.amount)}{a.note ? ` (${a.note})` : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+          {closure.notes && <p className="text-body-md text-on-surface-variant">{closure.notes}</p>}
+        </Card>
+      )}
 
       <section aria-label="Indicadores financieros" className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
         <Kpi label="Saldo disponible">

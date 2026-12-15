@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs
 import { z } from 'zod';
 import {
   can,
+  closePeriodSchema,
   createActivitySchema,
   ActivityStatus,
   createContributionPlanSchema,
@@ -105,5 +106,18 @@ export class FinanceController {
     await this.access.require(user.id, groupId, Permission.ACTIVITIES_MANAGE);
     const { status } = parseBody(z.object({ status: z.enum(ActivityStatus) }), body);
     await this.finance.setActivityStatus(groupId, user.id, activityId, status);
+  }
+
+  @Post('periods/:periodId/close')
+  async close(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.PERIOD_MANAGE);
+    return this.finance.closePeriod(groupId, user.id, periodId, parseBody(closePeriodSchema, body));
+  }
+
+  @Get('periods/:periodId/closure')
+  async closure(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.REPORTS_READ);
+    await this.finance.getPeriod(groupId, periodId);
+    return (await this.finance.getClosure(periodId)) ?? {};
   }
 }
