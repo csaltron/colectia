@@ -24,9 +24,8 @@ Organiza, administra y comparte con transparencia.
 Requisitos: Node 22+, pnpm 10, PostgreSQL (o `docker compose up -d db`).
 
 ```bash
-pnpm install
+pnpm install           # también compila el dominio y genera el cliente Prisma
 cp apps/api/.env.example apps/api/.env
-pnpm --filter @colectia/domain build
 pnpm db:migrate          # crea las tablas
 pnpm db:seed             # curso de prueba; usa SEED_ADMIN_EMAIL
 pnpm dev:api             # http://localhost:3000
