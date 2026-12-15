@@ -1,6 +1,8 @@
-import { ConflictException, GoneException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { PRIVACY_POLICY_VERSION, type CreateGroupInput, type Role } from '@colectia/domain';
 import { hashToken, newToken } from '../auth/tokens.js';
+import { Mailer } from '../mail/mailer.js';
+import { invitationEmail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -13,9 +15,11 @@ export const DEFAULT_CATEGORIES = {
 
 @Injectable()
 export class GroupsService {
-  private readonly logger = new Logger(GroupsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+  ) {}
 
   /** Crea organización, establecimiento, curso y primer período; quien lo crea queda como administrador. */
   async createGroup(userId: string, input: CreateGroupInput) {
@@ -72,7 +76,7 @@ export class GroupsService {
     return { families, memberships, invitations };
   }
 
-  /** Crea la invitación. En desarrollo devuelve el enlace (aún no hay envío de correo). */
+  /** Crea la invitación y la envía por correo. Fuera de producción también devuelve el enlace. */
   async invite(groupId: string, userId: string, email: string, role: Role, familyId?: string) {
     if (familyId) {
       const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
@@ -84,11 +88,9 @@ export class GroupsService {
     });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: 'invitation.create', entity: 'Invitation', entityId: invitation.id, after: { email, role, familyId } } });
     const link = `${process.env.WEB_URL ?? 'http://localhost:3001'}/invitacion?token=${token}`;
-    // TODO: enviar por correo con el proveedor transaccional.
-    if (process.env.NODE_ENV !== 'production') {
-      this.logger.log(`Invitación para ${email}: ${link}`);
-      return { id: invitation.id, devLink: link };
-    }
+    const group = await this.prisma.group.findUniqueOrThrow({ where: { id: groupId }, include: { school: { select: { name: true } } } });
+    await this.mailer.send(invitationEmail(email, link, group.name, group.school.name));
+    if (process.env.NODE_ENV !== 'production') return { id: invitation.id, devLink: link };
     return { id: invitation.id };
   }
 

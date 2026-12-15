@@ -1,25 +1,38 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Mailer } from '../mail/mailer.js';
+import { loginEmail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hashToken, newToken } from './tokens.js';
 
 const LOGIN_TTL_MS = 15 * 60 * 1000;
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/** Máximo de enlaces por correo dentro de la ventana de vigencia (evita usar Colectia para enviar spam). */
+const MAX_LINKS_PER_WINDOW = 5;
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailer: Mailer,
+  ) {}
 
   /** Crea un enlace mágico. Responde igual exista o no el correo, para no filtrar usuarios. */
   async requestLogin(email: string): Promise<void> {
+    const recent = await this.prisma.loginToken.count({
+      where: { email, createdAt: { gt: new Date(Date.now() - LOGIN_TTL_MS) } },
+    });
+    if (recent >= MAX_LINKS_PER_WINDOW) {
+      this.logger.warn(`Límite de enlaces alcanzado para un correo (${recent} en 15 min)`);
+      return;
+    }
     const token = newToken();
     await this.prisma.loginToken.create({
       data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + LOGIN_TTL_MS) },
     });
     const link = `${process.env.WEB_URL ?? 'http://localhost:3001'}/auth/verify?token=${token}`;
-    // TODO(semana 2): enviar por correo con el proveedor transaccional elegido.
-    if (process.env.NODE_ENV !== 'production') this.logger.log(`Enlace de acceso para ${email}: ${link}`);
+    await this.mailer.send(loginEmail(email, link));
   }
 
   /** Consume el enlace (un solo uso) y crea una sesión. Devuelve el token de sesión. */

@@ -1,7 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { Storage } from '@google-cloud/storage';
 
-/** Almacenamiento de comprobantes. Local en desarrollo; Cloud Storage en producción (pendiente). */
+/** Almacenamiento de comprobantes. Local en desarrollo; Cloud Storage en producción. */
 export abstract class ReceiptStorage {
   abstract put(key: string, data: Buffer, mimeType: string): Promise<void>;
   abstract get(key: string): Promise<Buffer>;
@@ -25,4 +26,41 @@ export class LocalReceiptStorage extends ReceiptStorage {
   get(key: string) {
     return readFile(this.path(key));
   }
+}
+
+/**
+ * Bucket privado de Cloud Storage. Las credenciales salen de la cuenta de servicio de
+ * Cloud Run (Application Default Credentials); no hay llaves en el código ni en variables.
+ * Los archivos nunca se exponen con URL pública: la API los entrega tras validar permisos.
+ */
+export class GcsReceiptStorage extends ReceiptStorage {
+  private readonly bucket;
+
+  constructor(bucketName: string, storage = new Storage()) {
+    super();
+    this.bucket = storage.bucket(bucketName);
+  }
+
+  async put(key: string, data: Buffer, mimeType: string) {
+    // ifGenerationMatch: 0 impide sobrescribir un comprobante existente.
+    await this.bucket.file(key).save(data, { contentType: mimeType, resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
+  }
+
+  async get(key: string) {
+    const [data] = await this.bucket.file(key).download();
+    return data;
+  }
+}
+
+export function receiptStorageFromEnv(env: NodeJS.ProcessEnv = process.env): ReceiptStorage {
+  const driver = env.STORAGE_DRIVER ?? 'local';
+  if (driver === 'gcs') {
+    if (!env.GCS_BUCKET) throw new Error('Falta GCS_BUCKET');
+    return new GcsReceiptStorage(env.GCS_BUCKET);
+  }
+  if (driver === 'local') {
+    if (env.NODE_ENV === 'production') throw new Error('STORAGE_DRIVER=local no se permite en producción (Cloud Run no tiene disco persistente)');
+    return new LocalReceiptStorage();
+  }
+  throw new Error(`STORAGE_DRIVER desconocido: ${driver}`);
 }

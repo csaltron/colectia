@@ -185,36 +185,38 @@ function MemberList({ o }: { o: Overview }) {
       <header className="px-gutter-lg pt-gutter-lg pb-gutter-md">
         <h2 className="font-headline font-semibold text-title-md text-on-surface">Miembros</h2>
       </header>
-      <table className="w-full">
-        <thead className="bg-surface-container-low border-y border-outline-variant/60">
-          <tr>
-            <th className={th}>Persona</th>
-            <th className={th}>Rol</th>
-            <th className={th}>Familia</th>
-          </tr>
-        </thead>
-        <tbody>
-          {o.memberships.map((m) => (
-            <tr key={m.id} className="border-b border-outline-variant/40 last:border-0">
-              <td className={td}>
-                <div className="text-on-surface">{m.user.name ?? m.user.email}</div>
-                {m.user.name && <div className="text-label-sm font-normal text-on-surface-variant">{m.user.email}</div>}
-              </td>
-              <td className={td}>{RoleLabel[m.role]}</td>
-              <td className={`${td} text-on-surface-variant`}>{m.family?.displayName ?? '—'}</td>
+      <div className="relative overflow-x-auto">
+        <table className="w-full">
+          <thead className="bg-surface-container-low border-y border-outline-variant/60">
+            <tr>
+              <th className={th}>Persona</th>
+              <th className={th}>Rol</th>
+              <th className={th}>Familia</th>
             </tr>
-          ))}
-          {o.invitations.map((i) => (
-            <tr key={i.id} className="border-b border-outline-variant/40 last:border-0 bg-surface-container-low/60">
-              <td className={`${td} text-on-surface-variant`}>{i.email}</td>
-              <td className={td}>{RoleLabel[i.role]}</td>
-              <td className={td}>
-                <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm">Invitación pendiente</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {o.memberships.map((m) => (
+              <tr key={m.id} className="border-b border-outline-variant/40 last:border-0">
+                <td className={td}>
+                  <div className="text-on-surface">{m.user.name ?? m.user.email}</div>
+                  {m.user.name && <div className="text-label-sm font-normal text-on-surface-variant">{m.user.email}</div>}
+                </td>
+                <td className={td}>{RoleLabel[m.role]}</td>
+                <td className={`${td} text-on-surface-variant`}>{m.family?.displayName ?? '—'}</td>
+              </tr>
+            ))}
+            {o.invitations.map((i) => (
+              <tr key={i.id} className="border-b border-outline-variant/40 last:border-0 bg-surface-container-low/60">
+                <td className={`${td} text-on-surface-variant`}>{i.email}</td>
+                <td className={td}>{RoleLabel[i.role]}</td>
+                <td className={td}>
+                  <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm">Invitación pendiente</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

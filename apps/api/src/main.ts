@@ -1,15 +1,26 @@
 import { existsSync } from 'node:fs';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { DomainErrorFilter } from './common/domain-error.filter.js';
 
 // Carga apps/api/.env en desarrollo (en producción las variables vienen del entorno).
 if (existsSync('.env')) process.loadEnvFile('.env');
 
+if (process.env.NODE_ENV === 'production') {
+  const missing = ['DATABASE_URL', 'WEB_URL'].filter((k) => !process.env[k]);
+  if (missing.length) throw new Error(`Faltan variables de entorno: ${missing.join(', ')}`);
+}
+
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Saltos de proxy confiables para leer la IP real (Cloud Run + proxy de la web = 2).
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.useGlobalFilters(new DomainErrorFilter());
   app.enableCors({ origin: process.env.WEB_URL ?? 'http://localhost:3001', credentials: true });
+  app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();

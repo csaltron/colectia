@@ -31,7 +31,7 @@ async function main() {
   const plan = await prisma.contributionPlan.create({
     data: { periodId: period.id, concept: 'Cuota mensual', kind: 'MONTHLY', amount: 8500, createdById: user.id },
   });
-  const contributions = [];
+  const contributions: { id: string }[] = [];
   for (const f of families) {
     for (const due of ['2027-03-31', '2027-04-30']) {
       contributions.push(

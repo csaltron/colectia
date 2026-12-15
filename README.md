@@ -40,3 +40,7 @@ En desarrollo el enlace de acceso se imprime en la consola de la API (aún no se
 pnpm --filter @colectia/domain test   # reglas de dinero y permisos
 pnpm --filter api test:e2e            # flujo completo contra PostgreSQL (DATABASE_URL)
 ```
+
+## Producción
+
+Ver [deploy/README.md](deploy/README.md): Cloud Run, Cloud SQL, bucket de comprobantes y correo SMTP. CI en `.github/workflows/ci.yml`.

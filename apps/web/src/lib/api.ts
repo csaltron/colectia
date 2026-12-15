@@ -1,4 +1,5 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
+/** La web llama a la API por su propio origen (/api), ver app/api/[...path]/route.ts. */
+export const API_URL = '/api';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {

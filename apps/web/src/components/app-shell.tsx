@@ -9,6 +9,42 @@ export interface ShellContext {
   links?: { href: string; label: string; active?: boolean }[];
 }
 
+const ICONS: Record<string, React.ReactNode> = {
+  'Resumen financiero': <path d="M4 19V10m6 9V5m6 14v-7m4 7H2" />,
+  Actividades: <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
+  'Miembros y familias': <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m20 0v-1a4 4 0 0 0-3-3.9M15 3.1a4 4 0 0 1 0 7.8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />,
+  'Mis cursos': <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
+};
+
+/** Barra inferior en móvil (diseño Stitch del apoderado). Se oculta en escritorio. */
+function MobileNav({ links }: { links: { href: string; label: string; active?: boolean }[] }) {
+  return (
+    <nav
+      aria-label="Navegación principal móvil"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface-container-lowest border-t border-outline-variant/60 pb-[env(safe-area-inset-bottom)]"
+    >
+      <ul className="flex justify-around">
+        {links.map((l) => (
+          <li key={l.href} className="flex-1">
+            <Link
+              href={l.href}
+              aria-current={l.active ? 'page' : undefined}
+              className={`flex flex-col items-center gap-1 py-2.5 text-label-sm ${l.active ? 'text-primary' : 'text-on-surface-variant'}`}
+            >
+              <span className={`flex items-center justify-center h-8 w-14 rounded-full ${l.active ? 'bg-primary-container text-on-primary-container' : ''}`}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  {ICONS[l.label] ?? <circle cx="12" cy="12" r="8" />}
+                </svg>
+              </span>
+              <span className="text-center leading-tight">{l.label === 'Miembros y familias' ? 'Miembros' : l.label === 'Resumen financiero' ? 'Resumen' : l.label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 /** Barra lateral de escritorio + encabezado, según el diseño de Tesorería. */
 export function AppShell({
   title,
@@ -62,8 +98,9 @@ export function AppShell({
           </div>
           {actions && <div className="flex flex-wrap items-center gap-gutter-sm">{actions}</div>}
         </header>
-        <main className="p-gutter-lg max-w-[1280px] w-full mx-auto flex flex-col gap-gutter-lg">{children}</main>
+        <main className="p-gutter-lg pb-28 lg:pb-gutter-lg max-w-[1280px] w-full mx-auto flex flex-col gap-gutter-lg">{children}</main>
       </div>
+      <MobileNav links={[...(context?.links ?? []), { href: '/cursos', label: 'Mis cursos' }]} />
     </div>
   );
 }

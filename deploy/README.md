@@ -1,0 +1,172 @@
+# Despliegue de Colectia en Google Cloud
+
+Arquitectura: dos servicios de Cloud Run (`colectia-web` y `colectia-api`), un job de Cloud Run para las migraciones, Cloud SQL PostgreSQL 17, un bucket privado para los comprobantes y Secret Manager. Región: `southamerica-west1` (Santiago).
+
+```
+navegador ──HTTPS──▶ colectia-web (Next.js) ──/api/*──▶ colectia-api (NestJS) ──socket──▶ Cloud SQL
+                                                              └──────────────▶ bucket de comprobantes
+```
+
+El navegador solo habla con la web. La web reenvía `/api/*` a la API, así que la cookie de sesión es de primera parte y la API no necesita estar en el mismo dominio.
+
+## 0. Requisitos (los hace Carlos)
+
+- Proyecto de GCP con facturación activa. Este documento usa `PROJECT_ID`.
+- `gcloud` instalado y con sesión iniciada (`gcloud auth login`).
+- Proveedor de correo con SMTP y dominio de envío verificado (SPF y DKIM).
+- Dominio, por ejemplo `colectia.cl` (se registra en NIC Chile).
+
+## 1. Variables
+
+```bash
+export PROJECT_ID=colectia-prod
+export REGION=southamerica-west1
+export REPO=colectia
+export SQL_INSTANCE=colectia-db
+export BUCKET=${PROJECT_ID}-comprobantes
+gcloud config set project $PROJECT_ID
+```
+
+## 2. APIs, registro de imágenes y cuentas de servicio
+
+```bash
+gcloud services enable run.googleapis.com sqladmin.googleapis.com secretmanager.googleapis.com \
+  artifactregistry.googleapis.com cloudbuild.googleapis.com storage.googleapis.com
+
+gcloud artifacts repositories create $REPO --repository-format=docker --location=$REGION
+
+gcloud iam service-accounts create colectia-api --display-name="Colectia API"
+gcloud iam service-accounts create colectia-web --display-name="Colectia web"
+export API_SA=colectia-api@${PROJECT_ID}.iam.gserviceaccount.com
+export WEB_SA=colectia-web@${PROJECT_ID}.iam.gserviceaccount.com
+gcloud projects add-iam-policy-binding $PROJECT_ID --member=serviceAccount:$API_SA --role=roles/cloudsql.client
+```
+
+## 3. Base de datos
+
+Usa `--edition=ENTERPRISE` de forma explícita. En PostgreSQL 16 y superiores, Cloud SQL puede crear la instancia como Enterprise Plus si no se indica, y esa edición cuesta bastante más.
+
+```bash
+gcloud sql instances create $SQL_INSTANCE \
+  --database-version=POSTGRES_17 --edition=ENTERPRISE --tier=db-g1-small \
+  --region=$REGION --storage-auto-increase \
+  --backup-start-time=07:00 --enable-point-in-time-recovery --retained-backups-count=14 \
+  --deletion-protection
+
+gcloud sql databases create colectia --instance=$SQL_INSTANCE
+DB_PASS=$(openssl rand -base64 30 | tr -d '/+=')
+gcloud sql users create colectia --instance=$SQL_INSTANCE --password="$DB_PASS"
+```
+
+`db-g1-small` es de núcleo compartido y no tiene SLA. Alcanza para un curso. Si suben a varios cursos, pasen a un tier dedicado.
+
+## 4. Bucket de comprobantes (privado)
+
+```bash
+gcloud storage buckets create gs://$BUCKET --location=$REGION \
+  --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member=serviceAccount:$API_SA --role=roles/storage.objectUser
+```
+
+La API valida los permisos y entrega el archivo. El bucket nunca se expone.
+
+## 5. Secretos
+
+```bash
+CONN=$(gcloud sql instances describe $SQL_INSTANCE --format='value(connectionName)')
+printf 'postgresql://colectia:%s@localhost/colectia?host=/cloudsql/%s' "$DB_PASS" "$CONN" \
+  | gcloud secrets create database-url --data-file=-
+printf '%s' 'CLAVE_SMTP_DEL_PROVEEDOR' | gcloud secrets create smtp-pass --data-file=-
+
+for s in database-url smtp-pass; do
+  gcloud secrets add-iam-policy-binding $s --member=serviceAccount:$API_SA --role=roles/secretmanager.secretAccessor
+done
+```
+
+## 6. Construir las imágenes
+
+Desde la raíz del repositorio:
+
+```bash
+export IMG=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}
+export TAG=$(git rev-parse --short HEAD)
+cat > /tmp/cloudbuild.yaml <<EOF2
+steps:
+- name: gcr.io/cloud-builders/docker
+  args: [build, -f, deploy/api.Dockerfile, -t, $IMG/api:$TAG, .]
+- name: gcr.io/cloud-builders/docker
+  args: [build, -f, deploy/api.Dockerfile, --target, migrate, -t, $IMG/migrate:$TAG, .]
+- name: gcr.io/cloud-builders/docker
+  args: [build, -f, deploy/web.Dockerfile, -t, $IMG/web:$TAG, .]
+images: [$IMG/api:$TAG, $IMG/migrate:$TAG, $IMG/web:$TAG]
+EOF2
+gcloud builds submit --config=/tmp/cloudbuild.yaml .
+```
+
+## 7. Migraciones (antes de cada despliegue de la API)
+
+```bash
+gcloud run jobs deploy colectia-migrate --image=$IMG/migrate:$TAG --region=$REGION \
+  --service-account=$API_SA --set-cloudsql-instances=$CONN \
+  --set-secrets=DATABASE_URL=database-url:latest --max-retries=0
+gcloud run jobs execute colectia-migrate --region=$REGION --wait
+```
+
+## 8. API
+
+`WEB_URL` tiene que ser la URL pública final de la web, porque con ella se arman los enlaces de los correos. En el primer despliegue usa la URL `*.run.app` de la web, y cámbiala cuando exista el dominio.
+
+```bash
+gcloud run deploy colectia-api --image=$IMG/api:$TAG --region=$REGION \
+  --service-account=$API_SA --add-cloudsql-instances=$CONN \
+  --set-secrets=DATABASE_URL=database-url:latest,SMTP_PASS=smtp-pass:latest \
+  --set-env-vars=WEB_URL=https://app.colectia.cl,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@colectia.cl>' \
+  --no-allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
+```
+
+La API queda privada (`--no-allow-unauthenticated`). Solo la cuenta de servicio de la web puede invocarla:
+
+```bash
+gcloud run services add-iam-policy-binding colectia-api --region=$REGION \
+  --member=serviceAccount:$WEB_SA --role=roles/run.invoker
+```
+
+> Pendiente en el código: hoy el proxy de la web no adjunta el token de identidad de Google. Hasta agregarlo, despliega la API con `--allow-unauthenticated`. La API ya exige sesión en cada endpoint sensible, pero cerrarla a nivel de red agrega una capa más.
+
+## 9. Web
+
+```bash
+API_URL=$(gcloud run services describe colectia-api --region=$REGION --format='value(status.url)')
+gcloud run deploy colectia-web --image=$IMG/web:$TAG --region=$REGION \
+  --service-account=$WEB_SA --set-env-vars=API_INTERNAL_URL=$API_URL \
+  --allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
+```
+
+## 10. Dominio propio
+
+En `southamerica-west1` Cloud Run no permite mapear dominios directamente; esa función existe solo en algunas regiones y Google no la recomienda para producción ([documentación](https://docs.cloud.google.com/run/docs/mapping-custom-domains)). Las opciones oficiales son:
+
+1. Un balanceador de carga externo global, que es lo recomendado. Da certificado administrado y permite Cloud Armor, pero tiene un costo fijo mensual por la regla de reenvío.
+2. Firebase Hosting con un rewrite hacia `colectia-web`. Es más barato, pero queda fuera de los términos de servicio de Google Cloud.
+
+Hay que decidir cuál usar antes de configurarlo.
+
+## 11. Después del primer despliegue
+
+- Entra con tu correo y crea el curso. Así se valida el envío del correo.
+- Sube un comprobante y ábrelo, para validar el bucket.
+- Restaura un respaldo en una instancia de prueba al menos una vez, antes de cargar datos reales.
+- Crea alertas en Cloud Monitoring para errores 5xx de los dos servicios y para el disco de Cloud SQL.
+
+## Variables de entorno
+
+| Servicio | Variable | Uso |
+| :------- | :------- | :-- |
+| API | `DATABASE_URL` | Secreto. Conexión por socket de Cloud SQL |
+| API | `WEB_URL` | URL pública de la web: enlaces de correo y CORS |
+| API | `TRUST_PROXY_HOPS` | `2` en Cloud Run detrás de la web, para leer la IP real |
+| API | `STORAGE_DRIVER`, `GCS_BUCKET` | `gcs` y el nombre del bucket. `local` está prohibido en producción |
+| API | `MAIL_DRIVER` | `smtp`. `console` está prohibido en producción |
+| API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Datos del proveedor de correo |
+| Web | `API_INTERNAL_URL` | URL de `colectia-api`. Se lee al arrancar, no al compilar |

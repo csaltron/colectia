@@ -13,6 +13,7 @@ import { AccessService } from '../access/access.service.js';
 import { setSessionCookie } from '../auth/auth.controller.js';
 import { AuthService } from '../auth/auth.service.js';
 import { CurrentUser, SessionGuard, type AuthUser } from '../auth/session.guard.js';
+import { Limit } from '../common/rate-limit.guard.js';
 import { parseBody } from '../common/zod.js';
 import { GroupsService } from './groups.service.js';
 
@@ -75,12 +76,14 @@ export class GroupsController {
   }
 
   @Get('invitations/preview')
+  @Limit({ bucket: 'invitations.preview', max: 60, windowMs: 15 * 60 * 1000 })
   preview(@Query('token') token: string) {
     return this.groups.previewInvitation(token ?? '');
   }
 
   /** Acepta la invitación y deja la sesión iniciada. */
   @Post('invitations/accept')
+  @Limit({ bucket: 'invitations.accept', max: 30, windowMs: 15 * 60 * 1000 })
   async accept(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const { token, name } = parseBody(acceptInvitationSchema, body);
     const { userId, groupId } = await this.groups.acceptInvitation(token, name);

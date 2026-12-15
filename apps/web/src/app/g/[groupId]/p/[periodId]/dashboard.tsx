@@ -246,7 +246,7 @@ function Content({
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Aportes y cuotas</h2>
           <p className="text-body-md text-on-surface-variant">Compromisos de pago. No cuentan en el saldo hasta que se pagan.</p>
         </header>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full">
             <thead className="bg-surface-container-low border-y border-outline-variant/60">
               <tr>
@@ -290,7 +290,7 @@ function Content({
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Ingresos y egresos</h2>
           <p className="text-body-md text-on-surface-variant">Los movimientos anulados se conservan para mantener la trazabilidad.</p>
         </header>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full">
             <thead className="bg-surface-container-low border-y border-outline-variant/60">
               <tr>
