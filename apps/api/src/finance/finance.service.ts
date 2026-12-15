@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   assertCanVoid,
+  assertDateInPeriod,
   assertPaymentAllowed,
   assertPeriodOpen,
   computeBalance,
@@ -72,6 +73,7 @@ export class FinanceService {
       const period = await tx.period.findFirst({ where: { id: input.periodId, groupId } });
       if (!period) throw new NotFoundException('Período no encontrado.');
       assertPeriodOpen(period.status === 'CLOSED');
+      assertDateInPeriod(input.occurredOn, period.year);
 
       if (input.contributionId) {
         const contribution = await tx.contribution.findFirst({

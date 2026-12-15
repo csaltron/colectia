@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { can, formatClp, Permission, type ContributionStatus, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Notice, StatusChip } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, API_URL, uploadFile } from '@/lib/api';
 import { MovementDialog, PlanDialog, VoidDialog } from './forms';
 
 interface Summary {
@@ -33,6 +33,7 @@ interface Movement {
   status: 'CONFIRMED' | 'VOIDED';
   voidReason: string | null;
   category: { name: string } | null;
+  receipts: { id: string; fileName: string }[];
 }
 interface GroupItem {
   id: string;
@@ -116,12 +117,14 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
     >
       {error && <Notice tone="error">{error}</Notice>}
       {!data && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
-      {data && <Content {...data} canWrite={canWrite} onAction={setDialog} />}
+      {data && <Content {...data} groupId={groupId} canWrite={canWrite} onAction={setDialog} onChange={load} />}
       {data && dialog?.kind === 'movement' && (
         <MovementDialog
           groupId={groupId}
           periodId={periodId}
           contributions={data.c}
+          year={data.s.period.year}
+          balance={data.s.balance}
           preset={dialog.contributionId ? { contributionId: dialog.contributionId } : undefined}
           onClose={() => setDialog(null)}
           onSaved={saved}
@@ -139,14 +142,18 @@ function Content({
   s,
   c,
   m,
+  groupId,
   canWrite,
   onAction,
+  onChange,
 }: {
   s: Summary;
   c: Contribution[];
   m: Movement[];
+  groupId: string;
   canWrite: boolean;
   onAction: (d: DialogState) => void;
+  onChange: () => void;
 }) {
   const rate = s.collection.collectionRate;
   return (
@@ -241,13 +248,14 @@ function Content({
                 <th className={th}>Fecha</th>
                 <th className={th}>Descripción</th>
                 <th className={th}>Categoría</th>
+                <th className={th}>Respaldo</th>
                 <th className={`${th} text-right`}>Monto</th>
                 {canWrite && <th className={th}><span className="sr-only">Acciones</span></th>}
               </tr>
             </thead>
             <tbody>
               {m.length === 0 && (
-                <tr><td colSpan={canWrite ? 5 : 4} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
+                <tr><td colSpan={canWrite ? 6 : 5} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
               )}
               {m.map((x) => {
                 const voided = x.status === 'VOIDED';
@@ -264,6 +272,9 @@ function Content({
                       )}
                     </td>
                     <td className={`${td} text-on-surface-variant`}>{x.category?.name ?? 'Pago de aporte'}</td>
+                    <td className={td}>
+                      <Receipts groupId={groupId} movement={x} canUpload={canWrite && !voided} onChange={onChange} />
+                    </td>
                     <td className={`${td} text-right tabular-nums whitespace-nowrap ${color}`}>
                       {x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}
                     </td>
@@ -280,5 +291,51 @@ function Content({
         </div>
       </Card>
     </>
+  );
+}
+
+function Receipts({ groupId, movement, canUpload, onChange }: { groupId: string; movement: Movement; canUpload: boolean; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await uploadFile(`/groups/${groupId}/movements/${movement.id}/receipts`, file);
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {movement.receipts.map((r, i) => (
+        <a
+          key={r.id}
+          href={`${API_URL}/groups/${groupId}/receipts/${r.id}`}
+          target="_blank"
+          rel="noreferrer"
+          title={r.fileName}
+          className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm hover:opacity-90"
+        >
+          {movement.receipts.length > 1 ? `Comprobante ${i + 1}` : 'Comprobante'}
+        </a>
+      ))}
+      {canUpload && (
+        <label className={`${buttonGhost} cursor-pointer`}>
+          {busy ? 'Subiendo…' : movement.receipts.length ? '+ Otro' : 'Adjuntar'}
+          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={onFile} disabled={busy} />
+        </label>
+      )}
+      {!canUpload && movement.receipts.length === 0 && <span className="text-label-sm font-normal text-on-surface-variant">Sin respaldo</span>}
+      {error && <span className="text-label-sm text-error">{error}</span>}
+    </div>
   );
 }

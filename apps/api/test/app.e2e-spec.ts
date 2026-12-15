@@ -101,6 +101,13 @@ describe('Colectia API (e2e)', () => {
       .send({ periodId, type: 'EXPENSE', amount: 15_000, occurredOn: '2027-03-10', description: 'Cartulinas', categoryId: cat.id })
       .expect(201);
 
+    const outside = await http()
+      .post(`/groups/${groupId}/movements`)
+      .set('Cookie', tCookie)
+      .send({ periodId, type: 'EXPENSE', amount: 1_000, occurredOn: '2026-12-15', description: 'Fuera de período', categoryId: cat.id })
+      .expect(422);
+    expect(outside.body.code).toBe('DATE_OUTSIDE_PERIOD');
+
     let summary = await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', gCookie).expect(200);
     expect(summary.body.balance).toBe(50_000 + 4_000 - 15_000);
     expect(summary.body.collection).toMatchObject({ expected: 40_000, collected: 4_000, pending: 36_000, collectionRate: 10 });
@@ -180,5 +187,41 @@ describe('Colectia API (e2e)', () => {
 
     await http().post(`/groups/${gid}/periods`).set('Cookie', aCookie).send({ year: 2027 }).expect(409);
     await http().post(`/groups/${gid}/periods`).set('Cookie', aCookie).send({ year: 2028 }).expect(201);
+  });
+
+  it('adjunta comprobantes validando contenido y permisos', async () => {
+    const http = () => request(app.getHttpServer());
+    const stamp = Date.now();
+    const tEmail = `tes-rec-${stamp}@e2e.cl`;
+    await prisma.user.create({ data: { email: tEmail } });
+    const tCookie = await login(tEmail);
+    const { groupId: gid, periodId: pid } = (
+      await http().post('/groups').set('Cookie', tCookie).send({ schoolName: 'Colegio R', groupName: 'Curso R', year: 2027 }).expect(201)
+    ).body;
+    const cat = (await http().get(`/groups/${gid}/categories`).set('Cookie', tCookie)).body.find((c: { type: string }) => c.type === 'EXPENSE');
+    const mov = await http().post(`/groups/${gid}/movements`).set('Cookie', tCookie)
+      .send({ periodId: pid, type: 'EXPENSE', amount: 5000, occurredOn: '2027-03-10', description: 'Materiales', categoryId: cat.id }).expect(201);
+
+    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
+    const up = await http().post(`/groups/${gid}/movements/${mov.body.id}/receipts`).set('Cookie', tCookie)
+      .attach('file', pdf, { filename: 'boleta marzo.pdf', contentType: 'application/pdf' }).expect(201);
+
+    // Un HTML renombrado a .pdf se rechaza por contenido.
+    await http().post(`/groups/${gid}/movements/${mov.body.id}/receipts`).set('Cookie', tCookie)
+      .attach('file', Buffer.from('<html><script>alert(1)</script></html>'), { filename: 'x.pdf', contentType: 'application/pdf' }).expect(400);
+
+    const got = await http().get(`/groups/${gid}/receipts/${up.body.id}`).set('Cookie', tCookie).expect(200);
+    expect(got.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.from(got.body).subarray(0, 5).toString()).toBe('%PDF-');
+
+    const list = await http().get(`/groups/${gid}/periods/${pid}/movements`).set('Cookie', tCookie).expect(200);
+    expect(list.body[0].receipts).toHaveLength(1);
+    expect(await prisma.auditLog.count({ where: { groupId: gid, action: 'receipt.view' } })).toBe(1);
+
+    // Otro usuario sin membresía no lo ve.
+    const oEmail = `otro-rec-${stamp}@e2e.cl`;
+    await prisma.user.create({ data: { email: oEmail } });
+    const oCookie = await login(oEmail);
+    await http().get(`/groups/${gid}/receipts/${up.body.id}`).set('Cookie', oCookie).expect(403);
   });
 });

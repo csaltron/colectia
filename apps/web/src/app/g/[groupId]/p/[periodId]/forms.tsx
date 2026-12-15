@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatClp } from '@colectia/domain';
+import { formatClp, overdraftWarning } from '@colectia/domain';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api } from '@/lib/api';
 
@@ -17,7 +17,11 @@ export interface PayableContribution {
   family: { displayName: string };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Hoy si cae en el año del período; si no, el 1 de marzo de ese año. */
+const defaultDate = (year: number) => {
+  const t = new Date().toISOString().slice(0, 10);
+  return t.startsWith(`${year}-`) ? t : `${year}-03-01`;
+};
 
 function useSubmit(onDone: () => void) {
   const [busy, setBusy] = useState(false);
@@ -43,11 +47,15 @@ export function MovementDialog({
   periodId,
   contributions,
   preset,
+  year,
+  balance,
   onClose,
   onSaved,
 }: {
   groupId: string;
   periodId: string;
+  year: number;
+  balance: number;
   contributions: PayableContribution[];
   preset?: { contributionId: string };
   onClose: () => void;
@@ -59,7 +67,7 @@ export function MovementDialog({
   const [categoryId, setCategoryId] = useState('');
   const presetPending = contributions.find((c) => c.id === preset?.contributionId)?.pending;
   const [amount, setAmount] = useState(presetPending ? String(presetPending) : '');
-  const [occurredOn, setOccurredOn] = useState(today());
+  const [occurredOn, setOccurredOn] = useState(defaultDate(year));
   const [description, setDescription] = useState(preset ? 'Transferencia' : '');
   const { busy, error, run } = useSubmit(onSaved);
 
@@ -149,9 +157,14 @@ export function MovementDialog({
             <input required inputMode="numeric" placeholder="8.500" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} tabular-nums`} />
           </Field>
           <Field label="Fecha">
-            <input required type="date" value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+            <input required type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
           </Field>
         </div>
+        {kind === 'EXPENSE' && overdraftWarning(balance, parseClpInput(amount) || 0) && (
+          <div className="rounded-md bg-warning-container text-on-warning-container p-3 text-body-md">
+            Este egreso deja el saldo en {formatClp(balance - (parseClpInput(amount) || 0))}. Puedes registrarlo igual.
+          </div>
+        )}
         <Field label="Descripción">
           <input required minLength={3} placeholder={kind === 'EXPENSE' ? 'Cartulinas y plumones' : 'Transferencia'} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
         </Field>

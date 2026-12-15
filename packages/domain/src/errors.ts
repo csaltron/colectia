@@ -4,7 +4,8 @@ export type DomainErrorCode =
   | 'VOID_REASON_REQUIRED'
   | 'OVERPAYMENT'
   | 'CONTRIBUTION_NOT_PAYABLE'
-  | 'FORBIDDEN';
+  | 'FORBIDDEN'
+  | 'DATE_OUTSIDE_PERIOD';
 
 export class DomainError extends Error {
   constructor(

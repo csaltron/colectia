@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertDateInPeriod,
+  overdraftWarning,
   assertCan,
   assertCanVoid,
   assertClp,
@@ -100,5 +102,16 @@ describe('validación de movimientos', () => {
     expect(createMovementSchema.safeParse({ ...ok, amount: 50.5 }).success).toBe(false);
     expect(createMovementSchema.safeParse({ ...ok, contributionId: undefined }).success).toBe(false);
     expect(createMovementSchema.safeParse({ ...ok, type: 'EXPENSE' }).success).toBe(false);
+  });
+});
+
+describe('fecha y sobregiro', () => {
+  it('rechaza fechas fuera del año del período', () => {
+    expect(() => assertDateInPeriod('2027-03-10', 2027)).not.toThrow();
+    expect(() => assertDateInPeriod('2026-12-15', 2027)).toThrow(/período 2027/);
+  });
+  it('advierte sin bloquear cuando el egreso deja saldo negativo', () => {
+    expect(overdraftWarning(10_000, 5_000)).toBeNull();
+    expect(overdraftWarning(10_000, 12_000)).toMatch(/negativo/);
   });
 });

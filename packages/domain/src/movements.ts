@@ -64,3 +64,16 @@ export function assertPeriodOpen(periodClosed: boolean): void {
     throw new DomainError('PERIOD_CLOSED', 'El período está cerrado; no se puede modificar.');
   }
 }
+
+/** La fecha de un movimiento debe caer dentro del año académico del período (decisión de Carlos, 2026-12-15). */
+export function assertDateInPeriod(occurredOn: string, periodYear: number): void {
+  if (!occurredOn.startsWith(`${periodYear}-`)) {
+    throw new DomainError('DATE_OUTSIDE_PERIOD', `La fecha debe estar dentro del período ${periodYear}.`);
+  }
+}
+
+/** Advertencia, no bloqueo: un egreso puede dejar el saldo negativo (decisión de Carlos, 2026-12-15). */
+export function overdraftWarning(balance: Clp, expense: Clp): string | null {
+  const after = balance - expense;
+  return after < 0 ? `Este egreso deja el saldo en negativo (${after}).` : null;
+}
