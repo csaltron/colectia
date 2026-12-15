@@ -1,6 +1,9 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { z } from 'zod';
 import {
   can,
+  createActivitySchema,
+  ActivityStatus,
   createContributionPlanSchema,
   createMovementSchema,
   Permission,
@@ -76,5 +79,31 @@ export class FinanceController {
     await this.finance.getPeriod(groupId, periodId);
     const seeAll = can(access.roles, Permission.CONTRIBUTIONS_READ_ALL);
     return this.finance.listContributions(periodId, seeAll ? undefined : access.familyIds);
+  }
+
+  @Get('periods/:periodId/activities')
+  async activities(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
+    await this.finance.getPeriod(groupId, periodId);
+    return this.finance.listActivities(periodId);
+  }
+
+  @Post('activities')
+  async createActivity(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.ACTIVITIES_MANAGE);
+    return this.finance.createActivity(groupId, user.id, parseBody(createActivitySchema, body));
+  }
+
+  @Post('activities/:activityId/status')
+  @HttpCode(204)
+  async activityStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Param('activityId') activityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.require(user.id, groupId, Permission.ACTIVITIES_MANAGE);
+    const { status } = parseBody(z.object({ status: z.enum(ActivityStatus) }), body);
+    await this.finance.setActivityStatus(groupId, user.id, activityId, status);
   }
 }

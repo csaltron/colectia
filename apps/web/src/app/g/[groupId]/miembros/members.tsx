@@ -5,6 +5,7 @@ import { RoleLabel, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, Card, Field, inputClass, Notice } from '@/components/ui';
 import { api } from '@/lib/api';
+import { groupLinks } from '@/components/nav';
 
 interface Family {
   id: string;
@@ -43,10 +44,7 @@ export function Members({ groupId }: { groupId: string }) {
     groupName: data.g.name,
     schoolName: data.g.school,
     year: period?.year,
-    links: [
-      ...(period ? [{ href: `/g/${groupId}/p/${period.id}`, label: 'Resumen financiero' }] : []),
-      { href: `/g/${groupId}/miembros`, label: 'Miembros y familias', active: true },
-    ],
+    links: groupLinks(groupId, period?.id, data.g.roles, 'miembros'),
   };
 
   return (

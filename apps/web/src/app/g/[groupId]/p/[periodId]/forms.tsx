@@ -62,6 +62,8 @@ export function MovementDialog({
   onSaved: () => void;
 }) {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [activities, setActivities] = useState<{ id: string; name: string; status: string }[]>([]);
+  const [activityId, setActivityId] = useState('');
   const [kind, setKind] = useState<'PAYMENT' | 'INCOME' | 'EXPENSE'>(preset ? 'PAYMENT' : 'PAYMENT');
   const [contributionId, setContributionId] = useState(preset?.contributionId ?? '');
   const [categoryId, setCategoryId] = useState('');
@@ -73,7 +75,10 @@ export function MovementDialog({
 
   useEffect(() => {
     api<Category[]>(`/groups/${groupId}/categories`).then(setCategories).catch(() => setCategories([]));
-  }, [groupId]);
+    api<{ id: string; name: string; status: string }[]>(`/groups/${groupId}/periods/${periodId}/activities`)
+      .then((a) => setActivities(a.filter((x) => x.status !== 'CANCELLED')))
+      .catch(() => setActivities([]));
+  }, [groupId, periodId]);
 
   const payable = contributions.filter((c) => c.pending > 0);
   const selected = contributions.find((c) => c.id === contributionId);
@@ -91,6 +96,7 @@ export function MovementDialog({
           occurredOn,
           description,
           ...(kind === 'PAYMENT' ? { contributionId } : { categoryId }),
+          ...(kind !== 'PAYMENT' && activityId ? { activityId } : {}),
         }),
       }),
     );
@@ -149,6 +155,16 @@ export function MovementDialog({
                 .map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
+            </select>
+          </Field>
+        )}
+        {kind !== 'PAYMENT' && activities.length > 0 && (
+          <Field label="Actividad (opcional)">
+            <select value={activityId} onChange={(e) => setActivityId(e.target.value)} className={inputClass}>
+              <option value="">Sin actividad</option>
+              {activities.map((a) => (
+                <option key={a.id} value={a.id}>{a.name}</option>
+              ))}
             </select>
           </Field>
         )}

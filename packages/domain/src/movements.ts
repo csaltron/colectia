@@ -77,3 +77,25 @@ export function overdraftWarning(balance: Clp, expense: Clp): string | null {
   const after = balance - expense;
   return after < 0 ? `Este egreso deja el saldo en negativo (${after}).` : null;
 }
+
+export interface ActivityBudgetSummary {
+  budget: Clp;
+  spent: Clp;
+  income: Clp;
+  /** Presupuesto menos gasto; negativo = sobre presupuesto. */
+  remaining: Clp;
+  /** Porcentaje del presupuesto ejecutado, 0 si no hay presupuesto. */
+  executionRate: number;
+}
+
+/** Presupuesto versus ejecución de una actividad (PRD 5.4), solo con movimientos confirmados. */
+export function summarizeActivityBudget(budget: Clp, movements: readonly MovementLike[]): ActivityBudgetSummary {
+  const { totalIncome, totalExpense } = computeBalance(0, movements);
+  return {
+    budget,
+    spent: totalExpense,
+    income: totalIncome,
+    remaining: budget - totalExpense,
+    executionRate: budget === 0 ? 0 : Math.round((totalExpense / budget) * 1000) / 10,
+  };
+}

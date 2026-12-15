@@ -224,4 +224,24 @@ describe('Colectia API (e2e)', () => {
     const oCookie = await login(oEmail);
     await http().get(`/groups/${gid}/receipts/${up.body.id}`).set('Cookie', oCookie).expect(403);
   });
+
+  it('actividades: presupuesto vs. ejecución', async () => {
+    const http = () => request(app.getHttpServer());
+    const email = `act-${Date.now()}@e2e.cl`;
+    await prisma.user.create({ data: { email } });
+    const cookie = await login(email);
+    const { groupId: gid, periodId: pid } = (
+      await http().post('/groups').set('Cookie', cookie).send({ schoolName: 'Colegio A', groupName: 'Curso A', year: 2027 }).expect(201)
+    ).body;
+    const act = await http().post(`/groups/${gid}/activities`).set('Cookie', cookie)
+      .send({ periodId: pid, name: 'Paseo fin de año', date: '2027-12-05', budget: 50_000 }).expect(201);
+    await http().post(`/groups/${gid}/activities`).set('Cookie', cookie)
+      .send({ periodId: pid, name: 'Fuera', date: '2028-01-05', budget: 1 }).expect(422);
+    const cat = (await http().get(`/groups/${gid}/categories`).set('Cookie', cookie)).body.find((c: { name: string }) => c.name === 'Transporte');
+    await http().post(`/groups/${gid}/movements`).set('Cookie', cookie)
+      .send({ periodId: pid, type: 'EXPENSE', amount: 30_000, occurredOn: '2027-11-20', description: 'Reserva bus', categoryId: cat.id, activityId: act.body.id }).expect(201);
+    const list = await http().get(`/groups/${gid}/periods/${pid}/activities`).set('Cookie', cookie).expect(200);
+    expect(list.body[0]).toMatchObject({ name: 'Paseo fin de año', budget: 50_000, spent: 30_000, remaining: 20_000, executionRate: 60 });
+    await http().post(`/groups/${gid}/activities/${act.body.id}/status`).set('Cookie', cookie).send({ status: 'DONE' }).expect(204);
+  });
 });

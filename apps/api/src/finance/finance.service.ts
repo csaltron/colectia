@@ -7,7 +7,9 @@ import {
   computeBalance,
   deriveContributionStatus,
   pendingAmount,
+  summarizeActivityBudget,
   summarizeCollection,
+  type CreateActivityInput,
   type CreateContributionPlanInput,
   type CreateMovementInput,
 } from '@colectia/domain';
@@ -82,6 +84,10 @@ export class FinanceService {
         });
         if (!contribution) throw new NotFoundException('Aporte no encontrado.');
         assertPaymentAllowed(contribution, contribution.payments, input.amount);
+      }
+      if (input.activityId) {
+        const activity = await tx.activity.findFirst({ where: { id: input.activityId, periodId: period.id } });
+        if (!activity) throw new NotFoundException('Actividad no encontrada en este período.');
       }
       if (input.categoryId) {
         const category = await tx.category.findFirst({ where: { id: input.categoryId, groupId, type: input.type } });
@@ -181,5 +187,43 @@ export class FinanceService {
       pending: pendingAmount(c, payments),
       payments,
     }));
+  }
+
+  /** Actividades con presupuesto vs. ejecución (PRD 5.4 y 5.5). */
+  async listActivities(periodId: string) {
+    const rows = await this.prisma.activity.findMany({
+      where: { periodId },
+      orderBy: [{ date: 'asc' }, { name: 'asc' }],
+      include: { movements: { select: { type: true, amount: true, status: true } } },
+    });
+    return rows.map(({ movements, ...a }) => ({ ...a, ...summarizeActivityBudget(a.budget, movements) }));
+  }
+
+  async createActivity(groupId: string, actorId: string, input: CreateActivityInput) {
+    const period = await this.getPeriod(groupId, input.periodId);
+    assertPeriodOpen(period.status === 'CLOSED');
+    if (input.date) assertDateInPeriod(input.date, period.year);
+    const activity = await this.prisma.activity.create({
+      data: {
+        periodId: period.id,
+        name: input.name,
+        description: input.description,
+        date: input.date ? new Date(input.date) : undefined,
+        budget: input.budget,
+        ownerId: actorId,
+      },
+    });
+    await this.prisma.auditLog.create({ data: { groupId, actorId, action: 'activity.create', entity: 'Activity', entityId: activity.id, after: input } });
+    return activity;
+  }
+
+  async setActivityStatus(groupId: string, actorId: string, activityId: string, status: 'PLANNED' | 'DONE' | 'CANCELLED') {
+    const activity = await this.prisma.activity.findFirst({ where: { id: activityId, period: { groupId } }, include: { period: true } });
+    if (!activity) throw new NotFoundException('Actividad no encontrada.');
+    assertPeriodOpen(activity.period.status === 'CLOSED');
+    await this.prisma.activity.update({ where: { id: activityId }, data: { status } });
+    await this.prisma.auditLog.create({
+      data: { groupId, actorId, action: 'activity.status', entity: 'Activity', entityId: activityId, before: { status: activity.status }, after: { status } },
+    });
   }
 }

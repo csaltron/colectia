@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  summarizeActivityBudget,
   assertDateInPeriod,
   overdraftWarning,
   assertCan,
@@ -113,5 +114,17 @@ describe('fecha y sobregiro', () => {
   it('advierte sin bloquear cuando el egreso deja saldo negativo', () => {
     expect(overdraftWarning(10_000, 5_000)).toBeNull();
     expect(overdraftWarning(10_000, 12_000)).toMatch(/negativo/);
+  });
+});
+
+describe('presupuesto de actividad', () => {
+  it('compara presupuesto con egresos confirmados', () => {
+    const r = summarizeActivityBudget(100_000, [
+      { type: 'EXPENSE', amount: 60_000, status: C },
+      { type: 'EXPENSE', amount: 50_000, status: V },
+      { type: 'INCOME', amount: 20_000, status: C },
+    ]);
+    expect(r).toEqual({ budget: 100_000, spent: 60_000, income: 20_000, remaining: 40_000, executionRate: 60 });
+    expect(summarizeActivityBudget(0, []).executionRate).toBe(0);
   });
 });

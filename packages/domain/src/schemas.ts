@@ -85,3 +85,16 @@ export const acceptInvitationSchema = z.object({
   name: z.string().trim().min(2).max(80),
   acceptPrivacy: z.literal(true, { message: 'Debes aceptar la política de privacidad para unirte.' }),
 });
+
+export const ActivityStatus = { PLANNED: 'PLANNED', DONE: 'DONE', CANCELLED: 'CANCELLED' } as const;
+export type ActivityStatus = (typeof ActivityStatus)[keyof typeof ActivityStatus];
+export const ActivityStatusLabel: Record<ActivityStatus, string> = { PLANNED: 'Planificada', DONE: 'Realizada', CANCELLED: 'Cancelada' };
+
+export const createActivitySchema = z.object({
+  periodId: z.string().min(1),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional(),
+  date: isoDate.optional(),
+  budget: z.number().int().min(0).max(100_000_000).default(0),
+});
+export type CreateActivityInput = z.infer<typeof createActivitySchema>;

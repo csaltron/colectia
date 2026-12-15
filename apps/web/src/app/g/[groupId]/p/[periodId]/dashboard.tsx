@@ -6,6 +6,7 @@ import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
 import { MovementDialog, PlanDialog, VoidDialog } from './forms';
+import { groupLinks } from '@/components/nav';
 
 interface Summary {
   period: { year: number; status: string };
@@ -97,10 +98,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
         groupName: data.g?.name,
         schoolName: data.g?.school,
         year: data.s.period.year,
-        links: [
-          { href: `/g/${groupId}/p/${periodId}`, label: 'Resumen financiero', active: true },
-          ...(can(data.g?.roles ?? [], Permission.MEMBERS_MANAGE) ? [{ href: `/g/${groupId}/miembros`, label: 'Miembros y familias' }] : []),
-        ],
+        links: groupLinks(groupId, periodId, data.g?.roles ?? [], 'resumen'),
       }
     : undefined;
 

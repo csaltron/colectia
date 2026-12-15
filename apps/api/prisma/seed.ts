@@ -55,6 +55,16 @@ async function main() {
     data: { status: 'VOIDED', voidedById: user.id, voidedAt: new Date(), voidReason: 'Pago registrado dos veces' },
   });
   const materiales = await prisma.category.findFirstOrThrow({ where: { groupId: group.id, type: 'EXPENSE', name: 'Materiales' } });
+  const diaAlumno = await prisma.activity.create({
+    data: { periodId: period.id, name: 'Día del alumno', description: 'Colación y regalo para el curso', date: new Date('2027-05-11'), budget: 60000, ownerId: user.id },
+  });
+  await prisma.activity.create({
+    data: { periodId: period.id, name: 'Paseo fin de año', date: new Date('2027-12-03'), budget: 150000, ownerId: user.id },
+  });
+  const alimentacion = await prisma.category.findFirstOrThrow({ where: { groupId: group.id, type: 'EXPENSE', name: 'Alimentación' } });
+  await prisma.movement.create({
+    data: { periodId: period.id, type: 'EXPENSE', amount: 42500, occurredOn: new Date('2027-05-10'), description: 'Colaciones', categoryId: alimentacion.id, activityId: diaAlumno.id, createdById: user.id },
+  });
   await prisma.movement.create({
     data: { periodId: period.id, type: 'EXPENSE', amount: 12990, occurredOn: new Date('2027-03-12'), description: 'Cartulinas y plumones', categoryId: materiales.id, createdById: user.id },
   });
