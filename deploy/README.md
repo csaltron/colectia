@@ -143,14 +143,58 @@ gcloud run deploy colectia-web --image=$IMG/web:$TAG --region=$REGION \
   --allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
 ```
 
-## 10. Dominio propio
+## 10. Dominio propio con balanceador de carga global
 
-En `southamerica-west1` Cloud Run no permite mapear dominios directamente; esa función existe solo en algunas regiones y Google no la recomienda para producción ([documentación](https://docs.cloud.google.com/run/docs/mapping-custom-domains)). Las opciones oficiales son:
+Decisión del 2026-12-15: balanceador de carga externo global. En `southamerica-west1` Cloud Run no permite mapear dominios directamente ([documentación](https://docs.cloud.google.com/run/docs/mapping-custom-domains)).
 
-1. Un balanceador de carga externo global, que es lo recomendado. Da certificado administrado y permite Cloud Armor, pero tiene un costo fijo mensual por la regla de reenvío.
-2. Firebase Hosting con un rewrite hacia `colectia-web`. Es más barato, pero queda fuera de los términos de servicio de Google Cloud.
+Costo según la [página de precios](https://cloud.google.com/load-balancing/pricing) (consultada en dic-2026): USD 0,025 por hora por las primeras 5 reglas de reenvío, unos USD 18 al mes, más USD 0,008 por GiB procesado. Las dos reglas de abajo (HTTPS y redirección HTTP) caben en ese mismo cargo.
 
-Hay que decidir cuál usar antes de configurarlo.
+```bash
+export DOMAIN=app.colectia.cl
+
+gcloud compute addresses create colectia-ip --global
+gcloud compute addresses describe colectia-ip --global --format='value(address)'
+# → crea un registro A de $DOMAIN con esa IP en tu DNS y espera a que propague.
+
+gcloud compute network-endpoint-groups create colectia-web-neg --region=$REGION \
+  --network-endpoint-type=serverless --cloud-run-service=colectia-web
+gcloud compute backend-services create colectia-web-backend --global \
+  --load-balancing-scheme=EXTERNAL_MANAGED
+gcloud compute backend-services add-backend colectia-web-backend --global \
+  --network-endpoint-group=colectia-web-neg --network-endpoint-group-region=$REGION
+
+gcloud compute url-maps create colectia-lb --default-service=colectia-web-backend
+gcloud compute ssl-certificates create colectia-cert --domains=$DOMAIN --global
+gcloud compute target-https-proxies create colectia-https --url-map=colectia-lb --ssl-certificates=colectia-cert
+gcloud compute forwarding-rules create colectia-https-rule --global \
+  --load-balancing-scheme=EXTERNAL_MANAGED --address=colectia-ip \
+  --target-https-proxy=colectia-https --ports=443
+
+# Redirección de http a https
+gcloud compute url-maps import colectia-redirect --global <<EOF2
+name: colectia-redirect
+defaultUrlRedirect:
+  httpsRedirect: true
+  redirectResponseCode: MOVED_PERMANENTLY_DEFAULT
+EOF2
+gcloud compute target-http-proxies create colectia-http --url-map=colectia-redirect
+gcloud compute forwarding-rules create colectia-http-rule --global \
+  --load-balancing-scheme=EXTERNAL_MANAGED --address=colectia-ip \
+  --target-http-proxy=colectia-http --ports=80
+```
+
+El certificado administrado se activa recién cuando el DNS apunta a la IP. Puede tardar hasta un par de horas: `gcloud compute ssl-certificates describe colectia-cert --global`.
+
+Cuando responda por `https://$DOMAIN`:
+
+```bash
+# La web solo acepta tráfico que llegue por el balanceador
+gcloud run services update colectia-web --region=$REGION --ingress=internal-and-cloud-load-balancing
+# Los enlaces de los correos apuntan al dominio final
+gcloud run services update colectia-api --region=$REGION --update-env-vars=WEB_URL=https://$DOMAIN
+```
+
+Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TRUST_PROXY_HOPS` con una prueba real del límite por IP antes de abrir a las familias.
 
 ## 11. Después del primer despliegue
 
