@@ -20,9 +20,43 @@ async function main() {
   for (const type of ['INCOME', 'EXPENSE'] as const) {
     await prisma.category.createMany({ data: DEFAULT_CATEGORIES[type].map((name) => ({ groupId: group.id, type, name })) });
   }
-  for (const n of ['Familia A', 'Familia B', 'Familia C']) {
-    await prisma.family.create({ data: { groupId: group.id, displayName: n } });
+  const period = await prisma.period.findFirstOrThrow({ where: { groupId: group.id } });
+  const families = [];
+  for (const n of ['Familia Pérez', 'Familia González', 'Familia Muñoz', 'Familia Rojas']) {
+    families.push(await prisma.family.create({ data: { groupId: group.id, displayName: n } }));
   }
+
+  // Datos de demostración: cuota de marzo y abril, pagos, un gasto y una anulación.
+  const plan = await prisma.contributionPlan.create({
+    data: { periodId: period.id, concept: 'Cuota mensual', kind: 'MONTHLY', amount: 8500, createdById: user.id },
+  });
+  const contributions = [];
+  for (const f of families) {
+    for (const due of ['2027-03-31', '2027-04-30']) {
+      contributions.push(
+        await prisma.contribution.create({
+          data: { periodId: period.id, planId: plan.id, familyId: f.id, concept: `Cuota mensual (${due.slice(0, 7)})`, expectedAmount: 8500, dueDate: new Date(due) },
+        }),
+      );
+    }
+  }
+  const pay = (i: number, amount: number, day: string, description: string) =>
+    prisma.movement.create({
+      data: { periodId: period.id, type: 'INCOME', amount, occurredOn: new Date(day), description, contributionId: contributions[i].id, createdById: user.id },
+    });
+  await pay(0, 8500, '2027-03-04', 'Transferencia cuota marzo');
+  await pay(2, 8500, '2027-03-05', 'Transferencia cuota marzo');
+  await pay(4, 4000, '2027-03-10', 'Abono en efectivo');
+  await pay(1, 8500, '2027-04-02', 'Transferencia cuota abril');
+  const dup = await pay(6, 8500, '2027-03-06', 'Transferencia cuota marzo');
+  await prisma.movement.update({
+    where: { id: dup.id },
+    data: { status: 'VOIDED', voidedById: user.id, voidedAt: new Date(), voidReason: 'Pago registrado dos veces' },
+  });
+  const materiales = await prisma.category.findFirstOrThrow({ where: { groupId: group.id, type: 'EXPENSE', name: 'Materiales' } });
+  await prisma.movement.create({
+    data: { periodId: period.id, type: 'EXPENSE', amount: 12990, occurredOn: new Date('2027-03-12'), description: 'Cartulinas y plumones', categoryId: materiales.id, createdById: user.id },
+  });
   console.log(`Curso de prueba creado: ${group.id} (admin ${email})`);
 }
 
