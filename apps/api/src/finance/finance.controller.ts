@@ -56,6 +56,20 @@ export class FinanceController {
     return this.finance.createPlan(groupId, user.id, parseBody(createContributionPlanSchema, body));
   }
 
+  /** Categorías activas para los formularios de movimiento. */
+  @Get('categories')
+  async categories(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
+    return this.finance.listCategories(groupId);
+  }
+
+  /** Familias del curso (solo quienes ven todos los aportes). */
+  @Get('families')
+  async families(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_READ_ALL);
+    return this.finance.listFamilies(groupId);
+  }
+
   @Get('periods/:periodId/contributions')
   async contributions(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
     const access = await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_READ_OWN);

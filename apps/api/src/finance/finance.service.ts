@@ -43,6 +43,22 @@ export class FinanceService {
     };
   }
 
+  listCategories(groupId: string) {
+    return this.prisma.category.findMany({
+      where: { groupId, archived: false },
+      select: { id: true, type: true, name: true },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  listFamilies(groupId: string) {
+    return this.prisma.family.findMany({
+      where: { groupId, active: true },
+      select: { id: true, displayName: true },
+      orderBy: { displayName: 'asc' },
+    });
+  }
+
   listMovements(periodId: string) {
     return this.prisma.movement.findMany({
       where: { periodId },

@@ -1,0 +1,295 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { formatClp } from '@colectia/domain';
+import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
+import { api } from '@/lib/api';
+
+export interface Category {
+  id: string;
+  type: 'INCOME' | 'EXPENSE';
+  name: string;
+}
+export interface PayableContribution {
+  id: string;
+  concept: string;
+  pending: number;
+  family: { displayName: string };
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function useSubmit(onDone: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { busy, error, run };
+}
+
+/** Registrar ingreso, egreso o pago de un aporte. */
+export function MovementDialog({
+  groupId,
+  periodId,
+  contributions,
+  preset,
+  onClose,
+  onSaved,
+}: {
+  groupId: string;
+  periodId: string;
+  contributions: PayableContribution[];
+  preset?: { contributionId: string };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [kind, setKind] = useState<'PAYMENT' | 'INCOME' | 'EXPENSE'>(preset ? 'PAYMENT' : 'PAYMENT');
+  const [contributionId, setContributionId] = useState(preset?.contributionId ?? '');
+  const [categoryId, setCategoryId] = useState('');
+  const presetPending = contributions.find((c) => c.id === preset?.contributionId)?.pending;
+  const [amount, setAmount] = useState(presetPending ? String(presetPending) : '');
+  const [occurredOn, setOccurredOn] = useState(today());
+  const [description, setDescription] = useState(preset ? 'Transferencia' : '');
+  const { busy, error, run } = useSubmit(onSaved);
+
+  useEffect(() => {
+    api<Category[]>(`/groups/${groupId}/categories`).then(setCategories).catch(() => setCategories([]));
+  }, [groupId]);
+
+  const payable = contributions.filter((c) => c.pending > 0);
+  const selected = contributions.find((c) => c.id === contributionId);
+  const type = kind === 'EXPENSE' ? 'EXPENSE' : 'INCOME';
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    run(() =>
+      api(`/groups/${groupId}/movements`, {
+        method: 'POST',
+        body: JSON.stringify({
+          periodId,
+          type,
+          amount: parseClpInput(amount),
+          occurredOn,
+          description,
+          ...(kind === 'PAYMENT' ? { contributionId } : { categoryId }),
+        }),
+      }),
+    );
+  }
+
+  const tabs: [typeof kind, string][] = [
+    ['PAYMENT', 'Pago de aporte'],
+    ['INCOME', 'Otro ingreso'],
+    ['EXPENSE', 'Egreso'],
+  ];
+
+  return (
+    <Dialog title="Registrar movimiento" onClose={onClose}>
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60">
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => {
+              setKind(k);
+              setCategoryId('');
+            }}
+            className={`py-2 rounded-full text-label-sm transition-colors duration-[120ms] ${kind === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        {kind === 'PAYMENT' ? (
+          <Field label="Aporte" hint={selected ? `Pendiente: ${formatClp(selected.pending)}` : undefined}>
+            <select
+              required
+              value={contributionId}
+              onChange={(e) => {
+                setContributionId(e.target.value);
+                const c = contributions.find((x) => x.id === e.target.value);
+                if (c) setAmount(String(c.pending));
+              }}
+              className={inputClass}
+            >
+              <option value="">Selecciona familia y cuota</option>
+              {payable.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.family.displayName} · {c.concept} · {formatClp(c.pending)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Categoría">
+            <select required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+              <option value="">Selecciona una categoría</option>
+              {categories
+                .filter((c) => c.type === type)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+            </select>
+          </Field>
+        )}
+        <div className="grid grid-cols-2 gap-gutter-md">
+          <Field label="Monto (CLP)">
+            <input required inputMode="numeric" placeholder="8.500" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} tabular-nums`} />
+          </Field>
+          <Field label="Fecha">
+            <input required type="date" value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} className={inputClass} />
+          </Field>
+        </div>
+        <Field label="Descripción">
+          <input required minLength={3} placeholder={kind === 'EXPENSE' ? 'Cartulinas y plumones' : 'Transferencia'} value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy} className={buttonPrimary}>{busy ? 'Guardando…' : 'Registrar'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Anular un movimiento confirmado. No se borra: queda tachado con su motivo. */
+export function VoidDialog({
+  groupId,
+  movement,
+  onClose,
+  onSaved,
+}: {
+  groupId: string;
+  movement: { id: string; description: string; amount: number };
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const { busy, error, run } = useSubmit(onSaved);
+  return (
+    <Dialog title="Anular movimiento" onClose={onClose}>
+      <Notice>
+        «{movement.description}» por {formatClp(movement.amount)} quedará visible como anulado, con el motivo que indiques. Esta acción no se puede deshacer.
+      </Notice>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => api(`/groups/${groupId}/movements/${movement.id}/void`, { method: 'POST', body: JSON.stringify({ reason }) }));
+        }}
+        className="flex flex-col gap-gutter-md"
+      >
+        <Field label="Motivo">
+          <input required minLength={5} placeholder="Pago registrado dos veces" value={reason} onChange={(e) => setReason(e.target.value)} className={inputClass} />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy} className={`${buttonPrimary} bg-error!`}>{busy ? 'Anulando…' : 'Anular'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+const MONTHS = ['Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const lastDay = (year: number, monthIndex0: number) => new Date(Date.UTC(year, monthIndex0 + 1, 0)).toISOString().slice(0, 10);
+
+/** Crear un plan de cuotas: genera un aporte por familia y vencimiento. */
+export function PlanDialog({
+  groupId,
+  periodId,
+  year,
+  onClose,
+  onSaved,
+}: {
+  groupId: string;
+  periodId: string;
+  year: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [concept, setConcept] = useState('Cuota mensual');
+  const [kind, setKind] = useState<'MONTHLY' | 'ANNUAL' | 'EXTRAORDINARY' | 'VOLUNTARY'>('MONTHLY');
+  const [amount, setAmount] = useState('');
+  const [months, setMonths] = useState<number[]>(MONTHS.map((_, i) => i));
+  const [dueDate, setDueDate] = useState(`${year}-03-31`);
+  const { busy, error, run } = useSubmit(onSaved);
+
+  const dueDates = kind === 'MONTHLY' ? months.sort((a, b) => a - b).map((i) => lastDay(year, i + 2)) : [dueDate];
+
+  return (
+    <Dialog title="Nueva cuota o aporte" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() =>
+            api(`/groups/${groupId}/contribution-plans`, {
+              method: 'POST',
+              body: JSON.stringify({ periodId, concept, kind, amount: parseClpInput(amount), dueDates }),
+            }),
+          );
+        }}
+        className="flex flex-col gap-gutter-md"
+      >
+        <Field label="Tipo">
+          <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} className={inputClass}>
+            <option value="MONTHLY">Cuota mensual</option>
+            <option value="ANNUAL">Cuota anual</option>
+            <option value="EXTRAORDINARY">Aporte extraordinario</option>
+            <option value="VOLUNTARY">Aporte voluntario</option>
+          </select>
+        </Field>
+        <Field label="Concepto">
+          <input required minLength={2} value={concept} onChange={(e) => setConcept(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Monto por familia (CLP)">
+          <input required inputMode="numeric" placeholder="8.500" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} tabular-nums`} />
+        </Field>
+        {kind === 'MONTHLY' ? (
+          <Field label="Meses" hint="Vence el último día de cada mes marcado.">
+            <div className="flex flex-wrap gap-gutter-sm">
+              {MONTHS.map((m, i) => {
+                const on = months.includes(i);
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMonths(on ? months.filter((x) => x !== i) : [...months, i])}
+                    className={`px-3 py-1 rounded-full text-label-sm border ${on ? 'bg-primary-container text-on-primary-container border-primary/30' : 'text-on-surface-variant border-outline-variant'}`}
+                  >
+                    {m}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+        ) : (
+          <Field label="Vencimiento">
+            <input required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
+          </Field>
+        )}
+        <Notice>
+          Se creará {dueDates.length === 1 ? 'un aporte' : `${dueDates.length} aportes`} por cada familia activa del curso. Son compromisos: no suman al saldo hasta que se registra el pago.
+        </Notice>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy || dueDates.length === 0} className={buttonPrimary}>{busy ? 'Creando…' : 'Crear'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

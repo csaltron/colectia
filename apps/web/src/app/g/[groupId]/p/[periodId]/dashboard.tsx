@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { formatClp, type ContributionStatus } from '@colectia/domain';
+import { useCallback, useEffect, useState } from 'react';
+import { can, formatClp, Permission, type ContributionStatus, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
-import { Card, Notice, StatusChip } from '@/components/ui';
+import { buttonGhost, buttonPrimary, buttonSecondary, Card, Notice, StatusChip } from '@/components/ui';
 import { api } from '@/lib/api';
+import { MovementDialog, PlanDialog, VoidDialog } from './forms';
 
 interface Summary {
   period: { year: number; status: string };
@@ -37,7 +38,14 @@ interface GroupItem {
   id: string;
   name: string;
   school: string;
+  roles: Role[];
 }
+
+type DialogState =
+  | { kind: 'movement'; contributionId?: string }
+  | { kind: 'void'; movement: Movement }
+  | { kind: 'plan' }
+  | null;
 
 /** Fecha corta según el sistema de diseño: "14 may 2026". */
 const shortDate = (iso: string) =>
@@ -58,8 +66,9 @@ function Kpi({ label, children }: { label: string; children: React.ReactNode }) 
 export function Dashboard({ groupId, periodId }: { groupId: string; periodId: string }) {
   const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogState>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     const base = `/groups/${groupId}/periods/${periodId}`;
     Promise.all([
       api<Summary>(`${base}/summary`),
@@ -71,18 +80,64 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       .catch((e: Error) => setError(e.message));
   }, [groupId, periodId]);
 
+  useEffect(load, [load]);
+
+  const saved = () => {
+    setDialog(null);
+    load();
+  };
+  const roles = data?.g?.roles ?? [];
+  const open = data?.s.period.status !== 'CLOSED';
+  const canWrite = open && can(roles, Permission.MOVEMENTS_WRITE);
+  const canPlan = open && can(roles, Permission.CONTRIBUTIONS_MANAGE);
+
   const context: ShellContext | undefined = data ? { groupName: data.g?.name, schoolName: data.g?.school, year: data.s.period.year } : undefined;
 
   return (
-    <AppShell title="Resumen financiero" context={context}>
+    <AppShell
+      title="Resumen financiero"
+      context={context}
+      actions={
+        <>
+          {canPlan && <button onClick={() => setDialog({ kind: 'plan' })} className={buttonSecondary}>Nueva cuota</button>}
+          {canWrite && <button onClick={() => setDialog({ kind: 'movement' })} className={buttonPrimary}>+ Nuevo movimiento</button>}
+        </>
+      }
+    >
       {error && <Notice tone="error">{error}</Notice>}
       {!data && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
-      {data && <Content {...data} />}
+      {data && <Content {...data} canWrite={canWrite} onAction={setDialog} />}
+      {data && dialog?.kind === 'movement' && (
+        <MovementDialog
+          groupId={groupId}
+          periodId={periodId}
+          contributions={data.c}
+          preset={dialog.contributionId ? { contributionId: dialog.contributionId } : undefined}
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+        />
+      )}
+      {dialog?.kind === 'void' && <VoidDialog groupId={groupId} movement={dialog.movement} onClose={() => setDialog(null)} onSaved={saved} />}
+      {data && dialog?.kind === 'plan' && (
+        <PlanDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} onSaved={saved} />
+      )}
     </AppShell>
   );
 }
 
-function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) {
+function Content({
+  s,
+  c,
+  m,
+  canWrite,
+  onAction,
+}: {
+  s: Summary;
+  c: Contribution[];
+  m: Movement[];
+  canWrite: boolean;
+  onAction: (d: DialogState) => void;
+}) {
   const rate = s.collection.collectionRate;
   return (
     <>
@@ -91,7 +146,7 @@ function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) 
       <section aria-label="Indicadores financieros" className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
         <Kpi label="Saldo disponible">
           <div>
-            <p className="font-headline text-display-lg text-on-surface tabular-nums">{formatClp(s.balance)}</p>
+            <p className={`font-headline text-display-lg tabular-nums ${s.balance < 0 ? "text-error" : "text-on-surface"}`}>{formatClp(s.balance)}</p>
             <p className="text-body-md text-on-surface-variant mt-1 tabular-nums">Fondo inicial {formatClp(s.openingBalance)}</p>
           </div>
         </Kpi>
@@ -135,11 +190,12 @@ function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) 
                 <th className={`${th} text-right`}>Monto</th>
                 <th className={`${th} text-right`}>Por pagar</th>
                 <th className={th}>Estado</th>
+                {canWrite && <th className={th}><span className="sr-only">Acciones</span></th>}
               </tr>
             </thead>
             <tbody>
               {c.length === 0 && (
-                <tr><td colSpan={6} className={`${td} text-on-surface-variant`}>Aún no hay aportes en este período.</td></tr>
+                <tr><td colSpan={canWrite ? 7 : 6} className={`${td} text-on-surface-variant`}>Aún no hay aportes en este período.</td></tr>
               )}
               {c.map((x) => (
                 <tr key={x.id} className="border-b border-outline-variant/40 last:border-0 hover:bg-surface-container-low/60">
@@ -149,6 +205,13 @@ function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) 
                   <td className={`${td} text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
                   <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
                   <td className={td}><StatusChip status={x.status} /></td>
+                  {canWrite && (
+                    <td className={`${td} text-right`}>
+                      {x.pending > 0 && (
+                        <button onClick={() => onAction({ kind: 'movement', contributionId: x.id })} className={buttonGhost}>Registrar pago</button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -169,11 +232,12 @@ function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) 
                 <th className={th}>Descripción</th>
                 <th className={th}>Categoría</th>
                 <th className={`${th} text-right`}>Monto</th>
+                {canWrite && <th className={th}><span className="sr-only">Acciones</span></th>}
               </tr>
             </thead>
             <tbody>
               {m.length === 0 && (
-                <tr><td colSpan={4} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
+                <tr><td colSpan={canWrite ? 5 : 4} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
               )}
               {m.map((x) => {
                 const voided = x.status === 'VOIDED';
@@ -193,6 +257,11 @@ function Content({ s, c, m }: { s: Summary; c: Contribution[]; m: Movement[] }) 
                     <td className={`${td} text-right tabular-nums whitespace-nowrap ${color}`}>
                       {x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}
                     </td>
+                    {canWrite && (
+                      <td className={`${td} text-right`}>
+                        {!voided && <button onClick={() => onAction({ kind: 'void', movement: x })} className={`${buttonGhost} text-error!`}>Anular</button>}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

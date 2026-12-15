@@ -47,3 +47,46 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error'; c
   const style = tone === 'error' ? 'bg-error-container text-on-error-container' : 'bg-primary-container/40 text-on-surface border border-primary/30';
   return <div className={`rounded-md p-3 text-body-md ${style}`}>{children}</div>;
 }
+
+export const buttonSecondary =
+  'inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2 rounded-full bg-surface-container-lowest text-primary border border-outline-variant text-label-lg hover:bg-surface-container-low disabled:opacity-50 transition-colors duration-[120ms]';
+
+export const buttonGhost =
+  'inline-flex items-center px-2.5 py-1 rounded-full text-label-sm text-primary hover:bg-primary-container/50 transition-colors duration-[120ms]';
+
+/** Panel modal simple. */
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/30 p-gutter-md" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="w-full max-w-lg bg-surface-container-lowest rounded-lg shadow-card border border-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="flex items-center justify-between">
+          <h2 className="font-headline font-semibold text-headline-md text-on-surface">{title}</h2>
+          <button onClick={onClose} aria-label="Cerrar" className="text-on-surface-variant hover:text-on-surface text-headline-md px-2">×</button>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="text-label-sm text-on-surface">{label}</span>
+      {children}
+      {hint && <span className="text-label-sm font-normal text-on-surface-variant">{hint}</span>}
+    </label>
+  );
+}
+
+/** "8.500" o "$8500" → 8500. Devuelve NaN si no hay dígitos. */
+export function parseClpInput(value: string): number {
+  const digits = value.replace(/\D/g, '');
+  return digits ? Number(digits) : NaN;
+}

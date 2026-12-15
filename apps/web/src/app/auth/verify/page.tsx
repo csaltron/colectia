@@ -10,21 +10,17 @@ import { api } from '@/lib/api';
 function Verify() {
   const params = useSearchParams();
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const token = params.get('token');
+  const [error, setError] = useState<string | null>(token ? null : 'Enlace incompleto.');
   const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || !token) return;
     started.current = true;
-    const token = params.get('token');
-    if (!token) {
-      setError('Enlace incompleto.');
-      return;
-    }
     api('/auth/verify', { method: 'POST', body: JSON.stringify({ token }) })
       .then(() => router.replace('/cursos'))
       .catch((e: Error) => setError(e.message));
-  }, [params, router]);
+  }, [token, router]);
 
   return error ? (
     <>

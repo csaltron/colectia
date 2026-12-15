@@ -15,7 +15,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(res.status, body.message ?? 'Error inesperado');
+    const detail = Array.isArray(body.issues) && body.issues[0]?.message;
+    throw new ApiError(res.status, detail || body.message || 'Error inesperado');
   }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
