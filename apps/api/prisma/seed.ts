@@ -4,7 +4,8 @@ import { PrismaClient } from '../src/generated/prisma/client.js';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
-export const DEFAULT_CATEGORIES = {
+
+const DEFAULT_CATEGORIES = {
   INCOME: ['Cuotas', 'Aportes extraordinarios', 'Donaciones', 'Actividades de recaudación', 'Otros ingresos'],
   EXPENSE: ['Actividades', 'Celebraciones', 'Materiales', 'Transporte', 'Alimentación', 'Regalos', 'Otros gastos'],
 } as const;

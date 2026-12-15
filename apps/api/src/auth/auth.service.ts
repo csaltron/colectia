@@ -28,8 +28,7 @@ export class AuthService {
     if (!record || record.consumedAt || record.expiresAt < new Date()) {
       throw new UnauthorizedException('El enlace no es válido o expiró.');
     }
-    const sessionToken = newToken();
-    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    let userId = '';
     await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.loginToken.updateMany({
         where: { id: record.id, consumedAt: null },
@@ -37,8 +36,15 @@ export class AuthService {
       });
       if (consumed.count !== 1) throw new UnauthorizedException('El enlace ya fue usado.');
       const user = await tx.user.upsert({ where: { email: record.email }, update: {}, create: { email: record.email } });
-      await tx.session.create({ data: { userId: user.id, tokenHash: hashToken(sessionToken), expiresAt } });
+      userId = user.id;
     });
+    return this.createSession(userId);
+  }
+
+  async createSession(userId: string): Promise<{ sessionToken: string; expiresAt: Date }> {
+    const sessionToken = newToken();
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    await this.prisma.session.create({ data: { userId, tokenHash: hashToken(sessionToken), expiresAt } });
     return { sessionToken, expiresAt };
   }
 

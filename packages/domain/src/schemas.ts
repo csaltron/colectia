@@ -58,3 +58,30 @@ export const inviteMemberSchema = z.object({
   familyId: z.string().optional(),
 });
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
+
+/** Versión vigente de la política de privacidad. Cambiarla obliga a pedir consentimiento de nuevo. */
+export const PRIVACY_POLICY_VERSION = '2026-12-borrador';
+
+export const createGroupSchema = z.object({
+  schoolName: z.string().trim().min(2).max(120),
+  commune: z.string().trim().max(80).optional(),
+  groupName: z.string().trim().min(2).max(60),
+  year: z.number().int().min(2024).max(2100),
+  openingBalance: z.number().int().min(0).max(100_000_000).default(0),
+});
+export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+
+export const createPeriodSchema = z.object({
+  year: z.number().int().min(2024).max(2100),
+  openingBalance: z.number().int().min(0).max(100_000_000).default(0),
+});
+
+export const createFamilySchema = z.object({
+  displayName: z.string().trim().min(2).max(80),
+});
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().min(20),
+  name: z.string().trim().min(2).max(80),
+  acceptPrivacy: z.literal(true, { message: 'Debes aceptar la política de privacidad para unirte.' }),
+});

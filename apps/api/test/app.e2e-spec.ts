@@ -137,4 +137,48 @@ describe('Colectia API (e2e)', () => {
     const oCookie = await login(outsider.email);
     await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', oCookie).expect(403);
   });
+
+  it('crear curso, familia, invitar apoderado y aceptar con consentimiento', async () => {
+    const http = () => request(app.getHttpServer());
+    const stamp = Date.now();
+    const email = `admin-${stamp}@e2e.cl`;
+    const guardianEmail = `apoderada.soto.${stamp}@e2e.cl`;
+    await prisma.user.create({ data: { email } });
+    const aCookie = await login(email);
+
+    const created = await http().post('/groups').set('Cookie', aCookie)
+      .send({ schoolName: 'Colegio Nuevo', groupName: '1° Básico A', year: 2027, openingBalance: 30000 }).expect(201);
+    const gid = created.body.groupId;
+    const cats = await http().get(`/groups/${gid}/categories`).set('Cookie', aCookie).expect(200);
+    expect(cats.body.length).toBe(12);
+
+    const fam = await http().post(`/groups/${gid}/families`).set('Cookie', aCookie).send({ displayName: 'Familia Soto' }).expect(201);
+    const inv = await http().post(`/groups/${gid}/invitations`).set('Cookie', aCookie)
+      .send({ email: guardianEmail.toUpperCase(), role: 'GUARDIAN', familyId: fam.body.id }).expect(201);
+    const token = new URL(inv.body.devLink).searchParams.get('token')!;
+
+    const preview = await http().get('/invitations/preview').query({ token }).expect(200);
+    expect(preview.body).toMatchObject({ email: guardianEmail, role: 'GUARDIAN', groupName: '1° Básico A' });
+
+    // Sin aceptar la política no entra.
+    await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: false }).expect(400);
+    const accepted = await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: true }).expect(201);
+    const gCookie = (accepted.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: true }).expect(410);
+
+    const mine = await http().get('/me/groups').set('Cookie', gCookie).expect(200);
+    expect(mine.body).toHaveLength(1);
+    expect(mine.body[0].roles).toEqual(['GUARDIAN']);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: guardianEmail }, include: { consents: true } });
+    expect(user.consents).toHaveLength(1);
+
+    // El apoderado no administra miembros.
+    await http().get(`/groups/${gid}/admin`).set('Cookie', gCookie).expect(403);
+    const admin = await http().get(`/groups/${gid}/admin`).set('Cookie', aCookie).expect(200);
+    expect(admin.body.memberships).toHaveLength(2);
+    expect(admin.body.invitations).toHaveLength(0);
+
+    await http().post(`/groups/${gid}/periods`).set('Cookie', aCookie).send({ year: 2027 }).expect(409);
+    await http().post(`/groups/${gid}/periods`).set('Cookie', aCookie).send({ year: 2028 }).expect(201);
+  });
 });

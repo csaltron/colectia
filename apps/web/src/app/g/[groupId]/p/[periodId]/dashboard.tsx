@@ -91,7 +91,17 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
   const canWrite = open && can(roles, Permission.MOVEMENTS_WRITE);
   const canPlan = open && can(roles, Permission.CONTRIBUTIONS_MANAGE);
 
-  const context: ShellContext | undefined = data ? { groupName: data.g?.name, schoolName: data.g?.school, year: data.s.period.year } : undefined;
+  const context: ShellContext | undefined = data
+    ? {
+        groupName: data.g?.name,
+        schoolName: data.g?.school,
+        year: data.s.period.year,
+        links: [
+          { href: `/g/${groupId}/p/${periodId}`, label: 'Resumen financiero', active: true },
+          ...(can(data.g?.roles ?? [], Permission.MEMBERS_MANAGE) ? [{ href: `/g/${groupId}/miembros`, label: 'Miembros y familias' }] : []),
+        ],
+      }
+    : undefined;
 
   return (
     <AppShell

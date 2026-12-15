@@ -5,6 +5,8 @@ export interface ShellContext {
   groupName?: string;
   schoolName?: string;
   year?: number;
+  /** Enlaces del curso en la barra lateral; `active` marca la página actual. */
+  links?: { href: string; label: string; active?: boolean }[];
 }
 
 /** Barra lateral de escritorio + encabezado, según el diseño de Tesorería. */
@@ -37,6 +39,16 @@ export function AppShell({
           </div>
         )}
         <nav aria-label="Navegación principal" className="flex flex-col gap-1">
+          {context?.links?.map((l) => (
+            <Link
+              key={l.href}
+              href={l.href}
+              aria-current={l.active ? 'page' : undefined}
+              className={`px-3 py-2.5 rounded-full text-label-lg transition-colors duration-[120ms] ${l.active ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}
+            >
+              {l.label}
+            </Link>
+          ))}
           <Link href="/cursos" className="px-3 py-2.5 rounded-full text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-[120ms]">
             Mis cursos
           </Link>

@@ -1,0 +1,90 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import {
+  acceptInvitationSchema,
+  createFamilySchema,
+  createGroupSchema,
+  createPeriodSchema,
+  inviteMemberSchema,
+  Permission,
+} from '@colectia/domain';
+import { z } from 'zod';
+import { AccessService } from '../access/access.service.js';
+import { setSessionCookie } from '../auth/auth.controller.js';
+import { AuthService } from '../auth/auth.service.js';
+import { CurrentUser, SessionGuard, type AuthUser } from '../auth/session.guard.js';
+import { parseBody } from '../common/zod.js';
+import { GroupsService } from './groups.service.js';
+
+@Controller()
+export class GroupsController {
+  constructor(
+    private readonly groups: GroupsService,
+    private readonly access: AccessService,
+    private readonly auth: AuthService,
+  ) {}
+
+  @Post('groups')
+  @UseGuards(SessionGuard)
+  create(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    return this.groups.createGroup(user.id, parseBody(createGroupSchema, body));
+  }
+
+  @Post('groups/:groupId/periods')
+  @UseGuards(SessionGuard)
+  async createPeriod(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.PERIOD_MANAGE);
+    const { year, openingBalance } = parseBody(createPeriodSchema, body);
+    return this.groups.createPeriod(groupId, user.id, year, openingBalance);
+  }
+
+  @Get('groups/:groupId/admin')
+  @UseGuards(SessionGuard)
+  async overview(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    return this.groups.overview(groupId);
+  }
+
+  @Post('groups/:groupId/families')
+  @UseGuards(SessionGuard)
+  async createFamily(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    return this.groups.createFamily(groupId, user.id, parseBody(createFamilySchema, body).displayName);
+  }
+
+  @Post('groups/:groupId/families/:familyId/active')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  async setFamilyActive(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Param('familyId') familyId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    const { active } = parseBody(z.object({ active: z.boolean() }), body);
+    await this.groups.setFamilyActive(groupId, user.id, familyId, active);
+  }
+
+  @Post('groups/:groupId/invitations')
+  @UseGuards(SessionGuard)
+  async invite(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    const { email, role, familyId } = parseBody(inviteMemberSchema, body);
+    return this.groups.invite(groupId, user.id, email, role, familyId || undefined);
+  }
+
+  @Get('invitations/preview')
+  preview(@Query('token') token: string) {
+    return this.groups.previewInvitation(token ?? '');
+  }
+
+  /** Acepta la invitación y deja la sesión iniciada. */
+  @Post('invitations/accept')
+  async accept(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const { token, name } = parseBody(acceptInvitationSchema, body);
+    const { userId, groupId } = await this.groups.acceptInvitation(token, name);
+    setSessionCookie(res, await this.auth.createSession(userId));
+    return { groupId };
+  }
+}

@@ -2,6 +2,7 @@ import { Controller, Get, Module } from '@nestjs/common';
 import { AccessModule } from './access/access.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FinanceModule } from './finance/finance.module.js';
+import { GroupsModule } from './groups/groups.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Controller()
@@ -14,7 +15,7 @@ class HealthController {
 
 // Sin telemetría de terceros: la app trata datos de familias (Ley 19.628 / 21.719).
 @Module({
-  imports: [PrismaModule, AuthModule, AccessModule, FinanceModule],
+  imports: [PrismaModule, AuthModule, AccessModule, FinanceModule, GroupsModule],
   controllers: [HealthController],
 })
 export class AppModule {}

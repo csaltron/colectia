@@ -5,6 +5,16 @@ import { parseBody } from '../common/zod.js';
 import { AuthService } from './auth.service.js';
 import { CurrentUser, SESSION_COOKIE, SessionGuard, type AuthUser } from './session.guard.js';
 
+export function setSessionCookie(res: Response, session: { sessionToken: string; expiresAt: Date }) {
+  res.cookie(SESSION_COOKIE, session.sessionToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    expires: session.expiresAt,
+    domain: process.env.COOKIE_DOMAIN,
+  });
+}
+
 const requestSchema = z.object({ email: z.email().toLowerCase() });
 const verifySchema = z.object({ token: z.string().min(20) });
 
@@ -24,14 +34,7 @@ export class AuthController {
   @HttpCode(204)
   async verify(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
     const { token } = parseBody(verifySchema, body);
-    const { sessionToken, expiresAt } = await this.auth.verifyLogin(token);
-    res.cookie(SESSION_COOKIE, sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      expires: expiresAt,
-      domain: process.env.COOKIE_DOMAIN,
-    });
+    setSessionCookie(res, await this.auth.verifyLogin(token));
   }
 
   @Get('me')
