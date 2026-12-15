@@ -28,7 +28,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://colectia:colectia@localhost:5432/colectia
-      UPLOAD_DIR: ${{ runner.temp }}/uploads
+      UPLOAD_DIR: /tmp/colectia-uploads
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
