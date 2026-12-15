@@ -1,0 +1,42 @@
+import { Body, Controller, Get, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { z } from 'zod';
+import { parseBody } from '../common/zod.js';
+import { AuthService } from './auth.service.js';
+import { CurrentUser, SESSION_COOKIE, SessionGuard, type AuthUser } from './session.guard.js';
+
+const requestSchema = z.object({ email: z.email().toLowerCase() });
+const verifySchema = z.object({ token: z.string().min(20) });
+
+@Controller('auth')
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Post('request')
+  @HttpCode(202)
+  async request(@Body() body: unknown) {
+    const { email } = parseBody(requestSchema, body);
+    await this.auth.requestLogin(email);
+    return { message: 'Si el correo es válido, recibirás un enlace para ingresar.' };
+  }
+
+  @Post('verify')
+  @HttpCode(204)
+  async verify(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const { token } = parseBody(verifySchema, body);
+    const { sessionToken, expiresAt } = await this.auth.verifyLogin(token);
+    res.cookie(SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      expires: expiresAt,
+      domain: process.env.COOKIE_DOMAIN,
+    });
+  }
+
+  @Get('me')
+  @UseGuards(SessionGuard)
+  me(@CurrentUser() user: AuthUser) {
+    return user;
+  }
+}

@@ -1,0 +1,312 @@
+// Colectia: modelo de datos del MVP.
+// Montos en pesos chilenos como Int (CLP no tiene decimales).
+// Los movimientos nunca se borran: se anulan (status VOIDED) con motivo.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  TREASURER
+  BOARD
+  GUARDIAN
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum PeriodStatus {
+  OPEN
+  CLOSED
+}
+
+enum ContributionKind {
+  MONTHLY
+  ANNUAL
+  EXTRAORDINARY
+  VOLUNTARY
+}
+
+enum MovementType {
+  INCOME
+  EXPENSE
+}
+
+enum MovementStatus {
+  CONFIRMED
+  VOIDED
+}
+
+enum ActivityStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
+// ---------- Identidad y acceso ----------
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  name        String?
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+  sessions    Session[]
+  consents    Consent[]
+}
+
+/// Token de enlace mágico. Se guarda solo el hash; un solo uso.
+model LoginToken {
+  id         String    @id @default(cuid())
+  email      String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+/// Prueba del consentimiento (Ley 19.628 hoy; Ley 21.719 desde el 15-10-2027).
+model Consent {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  policyVersion String
+  acceptedAt    DateTime @default(now())
+
+  @@unique([userId, policyVersion])
+}
+
+// ---------- Organización ----------
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  schools   School[]
+}
+
+model School {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  commune        String?
+  groups         Group[]
+}
+
+/// Curso o grupo.
+model Group {
+  id          String       @id @default(cuid())
+  schoolId    String
+  school      School       @relation(fields: [schoolId], references: [id])
+  name        String // p. ej. "3° Básico A"
+  createdAt   DateTime     @default(now())
+  periods     Period[]
+  memberships Membership[]
+  invitations Invitation[]
+  families    Family[]
+  categories  Category[]
+  auditLogs   AuditLog[]
+}
+
+model Period {
+  id             String         @id @default(cuid())
+  groupId        String
+  group          Group          @relation(fields: [groupId], references: [id])
+  year           Int
+  openingBalance Int            @default(0)
+  status         PeriodStatus   @default(OPEN)
+  closedAt       DateTime?
+  createdAt      DateTime       @default(now())
+  plans          ContributionPlan[]
+  contributions  Contribution[]
+  movements      Movement[]
+  activities     Activity[]
+
+  @@unique([groupId, year])
+}
+
+/// Unidad de cobro. Sin RUT ni datos de estudiantes en el MVP (minimización).
+model Family {
+  id            String         @id @default(cuid())
+  groupId       String
+  group         Group          @relation(fields: [groupId], references: [id])
+  displayName   String // p. ej. "Familia Pérez"
+  active        Boolean        @default(true)
+  memberships   Membership[]
+  contributions Contribution[]
+}
+
+/// Un usuario puede tener varios roles en un curso: una fila por rol.
+model Membership {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id])
+  groupId   String
+  group     Group            @relation(fields: [groupId], references: [id])
+  role      Role
+  familyId  String?
+  family    Family?          @relation(fields: [familyId], references: [id])
+  status    MembershipStatus @default(ACTIVE)
+  createdAt DateTime         @default(now())
+
+  @@unique([userId, groupId, role])
+  @@index([groupId])
+}
+
+model Invitation {
+  id          String    @id @default(cuid())
+  groupId     String
+  group       Group     @relation(fields: [groupId], references: [id])
+  email       String
+  role        Role
+  familyId    String?
+  tokenHash   String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([groupId])
+}
+
+// ---------- Finanzas ----------
+
+model Category {
+  id        String       @id @default(cuid())
+  groupId   String
+  group     Group        @relation(fields: [groupId], references: [id])
+  type      MovementType
+  name      String
+  archived  Boolean      @default(false)
+  movements Movement[]
+
+  @@unique([groupId, type, name])
+}
+
+/// Define un cobro (p. ej. "Cuota mensual 2027") y genera un Aporte por familia y vencimiento.
+model ContributionPlan {
+  id            String           @id @default(cuid())
+  periodId      String
+  period        Period           @relation(fields: [periodId], references: [id])
+  concept       String
+  kind          ContributionKind
+  amount        Int
+  createdById   String
+  createdAt     DateTime         @default(now())
+  contributions Contribution[]
+}
+
+/// Compromiso de pago. NO es dinero: el estado pagado se deriva de los Movimientos.
+model Contribution {
+  id             String            @id @default(cuid())
+  periodId       String
+  period         Period            @relation(fields: [periodId], references: [id])
+  planId         String?
+  plan           ContributionPlan? @relation(fields: [planId], references: [id])
+  familyId       String
+  family         Family            @relation(fields: [familyId], references: [id])
+  concept        String
+  expectedAmount Int
+  dueDate        DateTime          @db.Date
+  exempt         Boolean           @default(false)
+  exemptReason   String?
+  voided         Boolean           @default(false)
+  voidReason     String?
+  createdAt      DateTime          @default(now())
+  payments       Movement[]
+
+  @@index([periodId, familyId])
+}
+
+/// Ingreso o egreso efectivo. Un pago es un ingreso con contributionId.
+model Movement {
+  id             String         @id @default(cuid())
+  periodId       String
+  period         Period         @relation(fields: [periodId], references: [id])
+  type           MovementType
+  amount         Int
+  occurredOn     DateTime       @db.Date
+  description    String
+  categoryId     String?
+  category       Category?      @relation(fields: [categoryId], references: [id])
+  contributionId String?
+  contribution   Contribution?  @relation(fields: [contributionId], references: [id])
+  activityId     String?
+  activity       Activity?      @relation(fields: [activityId], references: [id])
+  status         MovementStatus @default(CONFIRMED)
+  createdById    String
+  createdAt      DateTime       @default(now())
+  voidedById     String?
+  voidedAt       DateTime?
+  voidReason     String?
+  /// Si corrige a otro movimiento anulado, apunta a él.
+  correctsId     String?        @unique
+  corrects       Movement?      @relation("Correction", fields: [correctsId], references: [id])
+  correctedBy    Movement?      @relation("Correction")
+  receipts       Receipt[]
+
+  @@index([periodId, occurredOn])
+}
+
+/// Comprobante. El archivo vive en Cloud Storage privado; aquí solo la referencia.
+model Receipt {
+  id           String   @id @default(cuid())
+  movementId   String
+  movement     Movement @relation(fields: [movementId], references: [id])
+  storageKey   String   @unique
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String
+  createdAt    DateTime @default(now())
+}
+
+model Activity {
+  id          String         @id @default(cuid())
+  periodId    String
+  period      Period         @relation(fields: [periodId], references: [id])
+  name        String
+  description String?
+  date        DateTime?      @db.Date
+  budget      Int            @default(0)
+  ownerId     String?
+  status      ActivityStatus @default(PLANNED)
+  movements   Movement[]
+}
+
+/// Bitácora de solo inserción (regla 10).
+model AuditLog {
+  id        String   @id @default(cuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id])
+  actorId   String
+  action    String // p. ej. "movement.void"
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  @@index([groupId, createdAt])
+}

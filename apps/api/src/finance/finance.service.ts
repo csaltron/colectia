@@ -1,0 +1,167 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  assertCanVoid,
+  assertPaymentAllowed,
+  assertPeriodOpen,
+  computeBalance,
+  deriveContributionStatus,
+  pendingAmount,
+  summarizeCollection,
+  type CreateContributionPlanInput,
+  type CreateMovementInput,
+} from '@colectia/domain';
+import { Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/** Transacciones serializables: evitan que dos pagos simultáneos sobrepasen un aporte. */
+const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable };
+
+@Injectable()
+export class FinanceService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPeriod(groupId: string, periodId: string) {
+    const period = await this.prisma.period.findFirst({ where: { id: periodId, groupId } });
+    if (!period) throw new NotFoundException('Período no encontrado.');
+    return period;
+  }
+
+  /** Dashboard (PRD 5.6): saldo efectivo y recaudación, separados. */
+  async summary(groupId: string, periodId: string) {
+    const period = await this.getPeriod(groupId, periodId);
+    const [movements, contributions] = await Promise.all([
+      this.prisma.movement.findMany({ where: { periodId }, select: { type: true, amount: true, status: true } }),
+      this.prisma.contribution.findMany({
+        where: { periodId },
+        select: { expectedAmount: true, exempt: true, voided: true, payments: { select: { amount: true, status: true } } },
+      }),
+    ]);
+    return {
+      period: { id: period.id, year: period.year, status: period.status },
+      ...computeBalance(period.openingBalance, movements),
+      collection: summarizeCollection(contributions.map((c) => ({ contribution: c, payments: c.payments }))),
+    };
+  }
+
+  listMovements(periodId: string) {
+    return this.prisma.movement.findMany({
+      where: { periodId },
+      orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
+      include: { category: { select: { name: true } }, receipts: { select: { id: true, fileName: true } } },
+    });
+  }
+
+  async createMovement(groupId: string, actorId: string, input: CreateMovementInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const period = await tx.period.findFirst({ where: { id: input.periodId, groupId } });
+      if (!period) throw new NotFoundException('Período no encontrado.');
+      assertPeriodOpen(period.status === 'CLOSED');
+
+      if (input.contributionId) {
+        const contribution = await tx.contribution.findFirst({
+          where: { id: input.contributionId, periodId: period.id },
+          include: { payments: { select: { amount: true, status: true } } },
+        });
+        if (!contribution) throw new NotFoundException('Aporte no encontrado.');
+        assertPaymentAllowed(contribution, contribution.payments, input.amount);
+      }
+      if (input.categoryId) {
+        const category = await tx.category.findFirst({ where: { id: input.categoryId, groupId, type: input.type } });
+        if (!category) throw new NotFoundException('Categoría no encontrada para este tipo de movimiento.');
+      }
+
+      const movement = await tx.movement.create({
+        data: {
+          periodId: period.id,
+          type: input.type,
+          amount: input.amount,
+          occurredOn: new Date(input.occurredOn),
+          description: input.description,
+          categoryId: input.categoryId,
+          contributionId: input.contributionId,
+          activityId: input.activityId,
+          createdById: actorId,
+        },
+      });
+      await tx.auditLog.create({
+        data: { groupId, actorId, action: 'movement.create', entity: 'Movement', entityId: movement.id, after: movement as unknown as Prisma.InputJsonValue },
+      });
+      return movement;
+    }, SERIALIZABLE);
+  }
+
+  async voidMovement(groupId: string, actorId: string, movementId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const movement = await tx.movement.findFirst({
+        where: { id: movementId, period: { groupId } },
+        include: { period: { select: { status: true } } },
+      });
+      if (!movement) throw new NotFoundException('Movimiento no encontrado.');
+      assertCanVoid({ status: movement.status, periodClosed: movement.period.status === 'CLOSED' }, reason);
+
+      const voided = await tx.movement.update({
+        where: { id: movement.id },
+        data: { status: 'VOIDED', voidedById: actorId, voidedAt: new Date(), voidReason: reason.trim() },
+      });
+      await tx.auditLog.create({
+        data: {
+          groupId,
+          actorId,
+          action: 'movement.void',
+          entity: 'Movement',
+          entityId: movement.id,
+          before: { status: movement.status },
+          after: { status: voided.status, voidReason: voided.voidReason },
+        },
+      });
+      return voided;
+    }, SERIALIZABLE);
+  }
+
+  /** Crea un plan y genera un aporte por familia y vencimiento. */
+  async createPlan(groupId: string, actorId: string, input: CreateContributionPlanInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const period = await tx.period.findFirst({ where: { id: input.periodId, groupId } });
+      if (!period) throw new NotFoundException('Período no encontrado.');
+      assertPeriodOpen(period.status === 'CLOSED');
+
+      const families = await tx.family.findMany({
+        where: { groupId, active: true, ...(input.familyIds.length ? { id: { in: input.familyIds } } : {}) },
+        select: { id: true },
+      });
+      const plan = await tx.contributionPlan.create({
+        data: { periodId: period.id, concept: input.concept, kind: input.kind, amount: input.amount, createdById: actorId },
+      });
+      const rows = families.flatMap((f) =>
+        input.dueDates.map((d) => ({
+          periodId: period.id,
+          planId: plan.id,
+          familyId: f.id,
+          concept: input.dueDates.length > 1 ? `${input.concept} (${d.slice(0, 7)})` : input.concept,
+          expectedAmount: input.amount,
+          dueDate: new Date(d),
+        })),
+      );
+      await tx.contribution.createMany({ data: rows });
+      await tx.auditLog.create({
+        data: { groupId, actorId, action: 'plan.create', entity: 'ContributionPlan', entityId: plan.id, after: { ...input, generated: rows.length } },
+      });
+      return { plan, generated: rows.length };
+    });
+  }
+
+  /** Aportes con estado derivado. familyIds limita al apoderado a los de su familia. */
+  async listContributions(periodId: string, familyIds?: string[]) {
+    const rows = await this.prisma.contribution.findMany({
+      where: { periodId, ...(familyIds ? { familyId: { in: familyIds } } : {}) },
+      orderBy: [{ dueDate: 'asc' }, { family: { displayName: 'asc' } }],
+      include: { family: { select: { displayName: true } }, payments: { select: { amount: true, status: true, occurredOn: true } } },
+    });
+    return rows.map(({ payments, ...c }) => ({
+      ...c,
+      status: deriveContributionStatus(c, payments),
+      pending: pendingAmount(c, payments),
+      payments,
+    }));
+  }
+}

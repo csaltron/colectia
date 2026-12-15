@@ -1,0 +1,43 @@
+# Colectia
+
+Plataforma web para gestionar finanzas, aportes, actividades y rendiciones de cursos escolares en Chile.
+Organiza, administra y comparte con transparencia.
+
+## Estructura
+
+| Carpeta | Qué es |
+| --- | --- |
+| `packages/domain` | Reglas de negocio puras (saldo, estados de aporte, permisos, validación Zod). Sin dependencias de framework. |
+| `apps/api` | API NestJS + Prisma + PostgreSQL. Único componente que toca la base de datos. |
+| `apps/web` | Interfaz Next.js. Llama a la API con cookie de sesión. |
+
+## Reglas que no se negocian
+
+- Montos en pesos chilenos como enteros (`Int`). Nunca `float`.
+- Los movimientos confirmados no se borran: se anulan con motivo y quedan en la bitácora.
+- El saldo usa solo movimientos confirmados. Los aportes son compromisos, no dinero.
+- Cada endpoint verifica el permiso del usuario en el curso (`AccessService.require`).
+- Sin telemetría de terceros (datos de familias).
+
+## Desarrollo local
+
+Requisitos: Node 22+, pnpm 10, PostgreSQL (o `docker compose up -d db`).
+
+```bash
+pnpm install
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @colectia/domain build
+pnpm db:migrate          # crea las tablas
+pnpm db:seed             # curso de prueba; usa SEED_ADMIN_EMAIL
+pnpm dev:api             # http://localhost:3000
+pnpm dev:web             # http://localhost:3001
+```
+
+En desarrollo el enlace de acceso se imprime en la consola de la API (aún no se envía correo).
+
+## Pruebas
+
+```bash
+pnpm --filter @colectia/domain test   # reglas de dinero y permisos
+pnpm --filter api test:e2e            # flujo completo contra PostgreSQL (DATABASE_URL)
+```

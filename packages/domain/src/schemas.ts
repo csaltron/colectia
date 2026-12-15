@@ -1,0 +1,60 @@
+import { z } from 'zod';
+import { MovementType } from './movements.js';
+import { Role } from './permissions.js';
+
+/** Monto en CLP: entero positivo. Tope de 100 millones para atrapar errores de tipeo. */
+export const clpSchema = z.number().int().positive().max(100_000_000);
+
+export const ContributionKind = {
+  MONTHLY: 'MONTHLY',
+  ANNUAL: 'ANNUAL',
+  EXTRAORDINARY: 'EXTRAORDINARY',
+  VOLUNTARY: 'VOLUNTARY',
+} as const;
+export type ContributionKind = (typeof ContributionKind)[keyof typeof ContributionKind];
+
+const isoDate = z.iso.date();
+
+export const createContributionPlanSchema = z.object({
+  periodId: z.string().min(1),
+  concept: z.string().trim().min(2).max(120),
+  kind: z.enum(ContributionKind),
+  amount: clpSchema,
+  /** Un vencimiento por cuota. Una cuota mensual de marzo a diciembre = 10 fechas. */
+  dueDates: z.array(isoDate).min(1).max(12),
+  /** Familias a las que aplica; vacío = todas las familias del curso. */
+  familyIds: z.array(z.string()).default([]),
+});
+export type CreateContributionPlanInput = z.infer<typeof createContributionPlanSchema>;
+
+export const createMovementSchema = z
+  .object({
+    periodId: z.string().min(1),
+    type: z.enum(MovementType),
+    amount: clpSchema,
+    occurredOn: isoDate,
+    description: z.string().trim().min(3).max(300),
+    categoryId: z.string().min(1).optional(),
+    contributionId: z.string().min(1).optional(),
+    activityId: z.string().min(1).optional(),
+  })
+  .refine((m) => m.categoryId || m.contributionId, {
+    message: 'Un movimiento debe tener categoría o estar asociado a un aporte.',
+    path: ['categoryId'],
+  })
+  .refine((m) => !(m.type === MovementType.EXPENSE && m.contributionId), {
+    message: 'Un egreso no puede asociarse a un aporte.',
+    path: ['contributionId'],
+  });
+export type CreateMovementInput = z.infer<typeof createMovementSchema>;
+
+export const voidMovementSchema = z.object({
+  reason: z.string().trim().min(5).max(300),
+});
+
+export const inviteMemberSchema = z.object({
+  email: z.email().toLowerCase(),
+  role: z.enum(Role),
+  familyId: z.string().optional(),
+});
+export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;

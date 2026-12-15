@@ -1,0 +1,20 @@
+import { Controller, Get, Module } from '@nestjs/common';
+import { AccessModule } from './access/access.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { FinanceModule } from './finance/finance.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+
+@Controller()
+class HealthController {
+  @Get('health')
+  health() {
+    return { ok: true };
+  }
+}
+
+// Sin telemetría de terceros: la app trata datos de familias (Ley 19.628 / 21.719).
+@Module({
+  imports: [PrismaModule, AuthModule, AccessModule, FinanceModule],
+  controllers: [HealthController],
+})
+export class AppModule {}

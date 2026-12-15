@@ -1,0 +1,140 @@
+// Prueba de punta a punta contra PostgreSQL real (DATABASE_URL).
+// Cubre: enlace mágico, plan de cuotas, pago parcial, sobrepago rechazado,
+// anulación con bitácora, saldo y visibilidad del apoderado.
+import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { AppModule } from '../src/app.module.js';
+import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { hashToken } from '../src/auth/tokens.js';
+
+describe('Colectia API (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let groupId: string;
+  let periodId: string;
+  let familyIds: string[];
+
+  async function login(email: string): Promise<string> {
+    const token = `test-token-${email}-${Date.now()}-${Math.random()}`;
+    await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
+    const res = await request(app.getHttpServer()).post('/auth/verify').send({ token }).expect(204);
+    const cookie = res.headers['set-cookie'] as unknown as string[];
+    // El enlace es de un solo uso.
+    await request(app.getHttpServer()).post('/auth/verify').send({ token }).expect(401);
+    return cookie[0].split(';')[0];
+  }
+
+  beforeAll(async () => {
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    app.useGlobalFilters(new DomainErrorFilter());
+    await app.init();
+    prisma = app.get(PrismaService);
+
+    const org = await prisma.organization.create({ data: { name: 'Org e2e' } });
+    const school = await prisma.school.create({ data: { organizationId: org.id, name: 'Colegio e2e' } });
+    const group = await prisma.group.create({ data: { schoolId: school.id, name: 'Curso e2e' } });
+    groupId = group.id;
+    periodId = (await prisma.period.create({ data: { groupId, year: 2027, openingBalance: 50_000 } })).id;
+    familyIds = [];
+    for (const n of ['Familia 1', 'Familia 2']) familyIds.push((await prisma.family.create({ data: { groupId, displayName: n } })).id);
+    await prisma.category.create({ data: { groupId, type: 'EXPENSE', name: 'Materiales' } });
+
+    const treasurer = await prisma.user.create({ data: { email: `tesorero-${groupId}@e2e.cl` } });
+    const guardian = await prisma.user.create({ data: { email: `apoderado-${groupId}@e2e.cl` } });
+    await prisma.membership.create({ data: { userId: treasurer.id, groupId, role: 'TREASURER' } });
+    await prisma.membership.create({ data: { userId: guardian.id, groupId, role: 'GUARDIAN', familyId: familyIds[0] } });
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('flujo completo del tesorero y vista del apoderado', async () => {
+    const http = () => request(app.getHttpServer());
+    const tCookie = await login(`tesorero-${groupId}@e2e.cl`);
+    const gCookie = await login(`apoderado-${groupId}@e2e.cl`);
+
+    await http().get('/auth/me').expect(401);
+
+    // Plan: cuota mensual de 10.000 en marzo y abril para 2 familias = 4 aportes.
+    const plan = await http()
+      .post(`/groups/${groupId}/contribution-plans`)
+      .set('Cookie', tCookie)
+      .send({ periodId, concept: 'Cuota mensual', kind: 'MONTHLY', amount: 10_000, dueDates: ['2027-03-31', '2027-04-30'] })
+      .expect(201);
+    expect(plan.body.generated).toBe(4);
+
+    // El apoderado no puede crear planes.
+    await http()
+      .post(`/groups/${groupId}/contribution-plans`)
+      .set('Cookie', gCookie)
+      .send({ periodId, concept: 'X', kind: 'MONTHLY', amount: 1000, dueDates: ['2027-03-31'] })
+      .expect(403);
+
+    const all = await http().get(`/groups/${groupId}/periods/${periodId}/contributions`).set('Cookie', tCookie).expect(200);
+    expect(all.body).toHaveLength(4);
+    const target = all.body.find((c: { familyId: string }) => c.familyId === familyIds[0]);
+
+    // Pago parcial de 4.000.
+    const pay = await http()
+      .post(`/groups/${groupId}/movements`)
+      .set('Cookie', tCookie)
+      .send({ periodId, type: 'INCOME', amount: 4_000, occurredOn: '2027-03-05', description: 'Transferencia', contributionId: target.id })
+      .expect(201);
+
+    // Sobrepago rechazado (pendiente = 6.000).
+    const over = await http()
+      .post(`/groups/${groupId}/movements`)
+      .set('Cookie', tCookie)
+      .send({ periodId, type: 'INCOME', amount: 7_000, occurredOn: '2027-03-06', description: 'Transferencia', contributionId: target.id })
+      .expect(422);
+    expect(over.body.code).toBe('OVERPAYMENT');
+
+    // Egreso con categoría.
+    const cat = await prisma.category.findFirstOrThrow({ where: { groupId, type: 'EXPENSE' } });
+    await http()
+      .post(`/groups/${groupId}/movements`)
+      .set('Cookie', tCookie)
+      .send({ periodId, type: 'EXPENSE', amount: 15_000, occurredOn: '2027-03-10', description: 'Cartulinas', categoryId: cat.id })
+      .expect(201);
+
+    let summary = await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', gCookie).expect(200);
+    expect(summary.body.balance).toBe(50_000 + 4_000 - 15_000);
+    expect(summary.body.collection).toMatchObject({ expected: 40_000, collected: 4_000, pending: 36_000, collectionRate: 10 });
+
+    // El apoderado solo ve los aportes de su familia, con estado derivado.
+    const own = await http().get(`/groups/${groupId}/periods/${periodId}/contributions`).set('Cookie', gCookie).expect(200);
+    expect(own.body).toHaveLength(2);
+    expect(own.body.every((c: { familyId: string }) => c.familyId === familyIds[0])).toBe(true);
+    expect(own.body.find((c: { id: string }) => c.id === target.id).status).toBe('PARTIAL');
+
+    // Anular sin motivo falla; con motivo funciona y queda en bitácora. No se puede anular dos veces.
+    await http().post(`/groups/${groupId}/movements/${pay.body.id}/void`).set('Cookie', tCookie).send({ reason: '' }).expect(400);
+    await http().post(`/groups/${groupId}/movements/${pay.body.id}/void`).set('Cookie', tCookie).send({ reason: 'Pago duplicado' }).expect(201);
+    await http().post(`/groups/${groupId}/movements/${pay.body.id}/void`).set('Cookie', tCookie).send({ reason: 'Pago duplicado' }).expect(422);
+
+    summary = await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', tCookie).expect(200);
+    expect(summary.body.balance).toBe(35_000);
+    const movements = await http().get(`/groups/${groupId}/periods/${periodId}/movements`).set('Cookie', gCookie).expect(200);
+    expect(movements.body).toHaveLength(2); // el anulado sigue visible
+    const audit = await prisma.auditLog.findMany({ where: { groupId, action: 'movement.void' } });
+    expect(audit).toHaveLength(1);
+
+    // Período cerrado no acepta escrituras.
+    await prisma.period.update({ where: { id: periodId }, data: { status: 'CLOSED' } });
+    const closed = await http()
+      .post(`/groups/${groupId}/movements`)
+      .set('Cookie', tCookie)
+      .send({ periodId, type: 'EXPENSE', amount: 1_000, occurredOn: '2027-12-20', description: 'Tarde', categoryId: cat.id })
+      .expect(422);
+    expect(closed.body.code).toBe('PERIOD_CLOSED');
+
+    // Un usuario de otro curso no ve nada.
+    const outsider = await prisma.user.create({ data: { email: `otro-${groupId}@e2e.cl` } });
+    const oCookie = await login(outsider.email);
+    await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', oCookie).expect(403);
+  });
+});

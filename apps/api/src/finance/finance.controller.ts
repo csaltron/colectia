@@ -1,0 +1,66 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import {
+  can,
+  createContributionPlanSchema,
+  createMovementSchema,
+  Permission,
+  voidMovementSchema,
+} from '@colectia/domain';
+import { AccessService } from '../access/access.service.js';
+import { CurrentUser, SessionGuard, type AuthUser } from '../auth/session.guard.js';
+import { parseBody } from '../common/zod.js';
+import { FinanceService } from './finance.service.js';
+
+@Controller('groups/:groupId')
+@UseGuards(SessionGuard)
+export class FinanceController {
+  constructor(
+    private readonly finance: FinanceService,
+    private readonly access: AccessService,
+  ) {}
+
+  @Get('periods/:periodId/summary')
+  async summary(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
+    return this.finance.summary(groupId, periodId);
+  }
+
+  @Get('periods/:periodId/movements')
+  async movements(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
+    await this.finance.getPeriod(groupId, periodId);
+    return this.finance.listMovements(periodId);
+  }
+
+  @Post('movements')
+  async createMovement(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_WRITE);
+    return this.finance.createMovement(groupId, user.id, parseBody(createMovementSchema, body));
+  }
+
+  @Post('movements/:movementId/void')
+  async voidMovement(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Param('movementId') movementId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.require(user.id, groupId, Permission.MOVEMENTS_WRITE);
+    const { reason } = parseBody(voidMovementSchema, body);
+    return this.finance.voidMovement(groupId, user.id, movementId, reason);
+  }
+
+  @Post('contribution-plans')
+  async createPlan(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    return this.finance.createPlan(groupId, user.id, parseBody(createContributionPlanSchema, body));
+  }
+
+  @Get('periods/:periodId/contributions')
+  async contributions(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    const access = await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_READ_OWN);
+    await this.finance.getPeriod(groupId, periodId);
+    const seeAll = can(access.roles, Permission.CONTRIBUTIONS_READ_ALL);
+    return this.finance.listContributions(periodId, seeAll ? undefined : access.familyIds);
+  }
+}

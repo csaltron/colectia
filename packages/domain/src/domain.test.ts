@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assertCan,
+  assertCanVoid,
+  assertClp,
+  assertPaymentAllowed,
+  can,
+  computeBalance,
+  createMovementSchema,
+  deriveContributionStatus,
+  DomainError,
+  formatClp,
+  Permission,
+  Role,
+  summarizeCollection,
+} from './index.js';
+
+const C = 'CONFIRMED' as const;
+const V = 'VOIDED' as const;
+
+describe('montos', () => {
+  it('acepta enteros y rechaza decimales o negativos', () => {
+    expect(assertClp(5000)).toBe(5000);
+    expect(() => assertClp(10.5)).toThrow();
+    expect(() => assertClp(-1)).toThrow();
+    expect(() => assertClp(0)).toThrow();
+    expect(assertClp(0, { allowZero: true })).toBe(0);
+  });
+  it('formatea en pesos chilenos', () => {
+    expect(formatClp(1234567).replace(/\s/g, ' ')).toMatch(/1\.234\.567/);
+  });
+});
+
+describe('saldo', () => {
+  it('usa fondo inicial + ingresos - egresos confirmados, ignorando anulados', () => {
+    const r = computeBalance(100_000, [
+      { type: 'INCOME', amount: 50_000, status: C },
+      { type: 'INCOME', amount: 20_000, status: V },
+      { type: 'EXPENSE', amount: 30_000, status: C },
+    ]);
+    expect(r).toEqual({ openingBalance: 100_000, totalIncome: 50_000, totalExpense: 30_000, balance: 120_000 });
+  });
+});
+
+describe('anulación', () => {
+  it('exige motivo, movimiento confirmado y período abierto', () => {
+    expect(() => assertCanVoid({ status: C, periodClosed: false }, 'Monto mal digitado')).not.toThrow();
+    expect(() => assertCanVoid({ status: C, periodClosed: false }, ' ')).toThrow(DomainError);
+    expect(() => assertCanVoid({ status: V, periodClosed: false }, 'Duplicado')).toThrow(/ya está anulado/);
+    expect(() => assertCanVoid({ status: C, periodClosed: true }, 'Duplicado')).toThrow(/cerrado/);
+  });
+});
+
+describe('aportes', () => {
+  const base = { expectedAmount: 10_000, exempt: false, voided: false };
+
+  it('deriva estado desde pagos confirmados', () => {
+    expect(deriveContributionStatus(base, [])).toBe('PENDING');
+    expect(deriveContributionStatus(base, [{ amount: 4_000, status: C }])).toBe('PARTIAL');
+    expect(deriveContributionStatus(base, [{ amount: 4_000, status: C }, { amount: 6_000, status: C }])).toBe('PAID');
+    expect(deriveContributionStatus(base, [{ amount: 10_000, status: V }])).toBe('PENDING');
+    expect(deriveContributionStatus({ ...base, exempt: true }, [])).toBe('EXEMPT');
+    expect(deriveContributionStatus({ ...base, voided: true }, [])).toBe('VOID');
+  });
+
+  it('rechaza sobrepagos y pagos a aportes exentos', () => {
+    expect(() => assertPaymentAllowed(base, [{ amount: 4_000, status: C }], 6_000)).not.toThrow();
+    expect(() => assertPaymentAllowed(base, [{ amount: 4_000, status: C }], 6_001)).toThrow(/supera lo pendiente/);
+    expect(() => assertPaymentAllowed({ ...base, exempt: true }, [], 1_000)).toThrow(/exento/);
+  });
+
+  it('resume recaudación sin contar exentos ni anulados', () => {
+    const r = summarizeCollection([
+      { contribution: base, payments: [{ amount: 10_000, status: C }] },
+      { contribution: base, payments: [{ amount: 2_500, status: C }] },
+      { contribution: { ...base, exempt: true }, payments: [] },
+    ]);
+    expect(r).toEqual({ expected: 20_000, collected: 12_500, pending: 7_500, collectionRate: 62.5 });
+  });
+});
+
+describe('permisos', () => {
+  it('el apoderado no registra movimientos ni ve aportes ajenos', () => {
+    expect(can([Role.GUARDIAN], Permission.MOVEMENTS_WRITE)).toBe(false);
+    expect(can([Role.GUARDIAN], Permission.CONTRIBUTIONS_READ_ALL)).toBe(false);
+    expect(can([Role.GUARDIAN], Permission.RECEIPTS_READ)).toBe(true);
+  });
+  it('combina roles', () => {
+    expect(can([Role.GUARDIAN, Role.TREASURER], Permission.MOVEMENTS_WRITE)).toBe(true);
+    expect(() => assertCan([Role.BOARD], Permission.MOVEMENTS_WRITE)).toThrow(DomainError);
+  });
+});
+
+describe('validación de movimientos', () => {
+  const ok = { periodId: 'p1', type: 'INCOME', amount: 5000, occurredOn: '2027-03-10', description: 'Cuota marzo', contributionId: 'c1' };
+  it('acepta un pago asociado a aporte', () => {
+    expect(createMovementSchema.safeParse(ok).success).toBe(true);
+  });
+  it('rechaza decimales, sin categoría ni aporte, y egresos con aporte', () => {
+    expect(createMovementSchema.safeParse({ ...ok, amount: 50.5 }).success).toBe(false);
+    expect(createMovementSchema.safeParse({ ...ok, contributionId: undefined }).success).toBe(false);
+    expect(createMovementSchema.safeParse({ ...ok, type: 'EXPENSE' }).success).toBe(false);
+  });
+});
