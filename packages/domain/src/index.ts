@@ -4,3 +4,4 @@ export * from './movements.js';
 export * from './contributions.js';
 export * from './permissions.js';
 export * from './schemas.js';
+export * from './report.js';

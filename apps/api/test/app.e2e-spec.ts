@@ -130,6 +130,17 @@ describe('Colectia API (e2e)', () => {
     const audit = await prisma.auditLog.findMany({ where: { groupId, action: 'movement.void' } });
     expect(audit).toHaveLength(1);
 
+    // Rendición: el apoderado también puede descargarla.
+    const pdf = await http().get(`/groups/${groupId}/periods/${periodId}/report.pdf`).set('Cookie', gCookie)
+      .buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); })
+      .expect(200);
+    expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    const xlsx = await http().get(`/groups/${groupId}/periods/${periodId}/report.xlsx`).query({ from: '2027-03-01', to: '2027-03-31' }).set('Cookie', tCookie)
+      .buffer(true).parse((res, cb) => { const c: Buffer[] = []; res.on('data', (d: Buffer) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); })
+      .expect(200);
+    expect((xlsx.body as Buffer).subarray(0, 2).toString()).toBe('PK');
+    await http().get(`/groups/${groupId}/periods/${periodId}/report.pdf`).query({ from: '2027-05-01', to: '2027-04-01' }).set('Cookie', tCookie).expect(400);
+
     // Período cerrado no acepta escrituras.
     await prisma.period.update({ where: { id: periodId }, data: { status: 'CLOSED' } });
     const closed = await http()

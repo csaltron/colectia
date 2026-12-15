@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildReport,
   summarizeActivityBudget,
   assertDateInPeriod,
   overdraftWarning,
@@ -126,5 +127,28 @@ describe('presupuesto de actividad', () => {
     ]);
     expect(r).toEqual({ budget: 100_000, spent: 60_000, income: 20_000, remaining: 40_000, executionRate: 60 });
     expect(summarizeActivityBudget(0, []).executionRate).toBe(0);
+  });
+});
+
+describe('rendición', () => {
+  const mv = (id: string, type: 'INCOME' | 'EXPENSE', amount: number, occurredOn: string, category: string, status: 'CONFIRMED' | 'VOIDED' = 'CONFIRMED', receipts = 0) =>
+    ({ id, type, amount, occurredOn, category, status, receipts, description: id });
+  it('calcula saldo inicial con lo anterior al rango y agrupa por categoría', () => {
+    const r = buildReport(100_000, [
+      mv('a', 'INCOME', 50_000, '2027-03-05', 'Cuotas'),
+      mv('b', 'EXPENSE', 20_000, '2027-03-20', 'Materiales', 'CONFIRMED', 1),
+      mv('c', 'INCOME', 30_000, '2027-04-05', 'Cuotas'),
+      mv('d', 'EXPENSE', 10_000, '2027-04-10', 'Transporte'),
+      mv('e', 'EXPENSE', 99_000, '2027-04-11', 'Transporte', 'VOIDED'),
+    ], '2027-04-01', '2027-04-30');
+    expect(r.initialBalance).toBe(130_000);
+    expect([r.totalIncome, r.totalExpense, r.finalBalance]).toEqual([30_000, 10_000, 150_000]);
+    expect(r.rows.map((x) => x.id)).toEqual(['c', 'd']);
+    expect(r.voided.map((x) => x.id)).toEqual(['e']);
+    expect(r.byCategory).toEqual([
+      { type: 'INCOME', category: 'Cuotas', total: 30_000 },
+      { type: 'EXPENSE', category: 'Transporte', total: 10_000 },
+    ]);
+    expect(r.withoutReceipt).toBe(1);
   });
 });

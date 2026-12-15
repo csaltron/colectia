@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { formatClp, overdraftWarning } from '@colectia/domain';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, API_URL } from '@/lib/api';
 
 export interface Category {
   id: string;
@@ -319,6 +319,35 @@ export function PlanDialog({
           <button disabled={busy || dueDates.length === 0} className={buttonPrimary}>{busy ? 'Creando…' : 'Crear'}</button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** Descargar rendición en PDF o Excel para un rango de fechas del período. */
+export function ReportDialog({ groupId, periodId, year, onClose }: { groupId: string; periodId: string; year: number; onClose: () => void }) {
+  const [from, setFrom] = useState(`${year}-01-01`);
+  const [to, setTo] = useState(`${year}-12-31`);
+  const href = (fmt: 'pdf' | 'xlsx') =>
+    `${API_URL}/groups/${groupId}/periods/${periodId}/report.${fmt}?from=${from}&to=${to}`;
+  const valid = from <= to;
+  return (
+    <Dialog title="Rendición de cuentas" onClose={onClose}>
+      <p className="text-body-md text-on-surface-variant">
+        Incluye saldo inicial, ingresos, egresos, saldo final, resumen por categoría, detalle de movimientos con sus respaldos y los anulados.
+      </p>
+      <div className="grid grid-cols-2 gap-gutter-md">
+        <Field label="Desde">
+          <input type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Hasta">
+          <input type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
+        </Field>
+      </div>
+      {!valid && <Notice tone="error">La fecha inicial debe ser anterior a la final.</Notice>}
+      <div className="flex justify-end gap-gutter-sm">
+        <a aria-disabled={!valid} href={valid ? href('xlsx') : undefined} className={buttonSecondary}>Descargar Excel</a>
+        <a aria-disabled={!valid} href={valid ? href('pdf') : undefined} target="_blank" rel="noreferrer" className={buttonPrimary}>Ver PDF</a>
+      </div>
     </Dialog>
   );
 }

@@ -5,7 +5,7 @@ import { can, formatClp, Permission, type ContributionStatus, type Role } from '
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
-import { MovementDialog, PlanDialog, VoidDialog } from './forms';
+import { MovementDialog, PlanDialog, ReportDialog, VoidDialog } from './forms';
 import { groupLinks } from '@/components/nav';
 
 interface Summary {
@@ -47,6 +47,7 @@ type DialogState =
   | { kind: 'movement'; contributionId?: string }
   | { kind: 'void'; movement: Movement }
   | { kind: 'plan' }
+  | { kind: 'report' }
   | null;
 
 /** Fecha corta según el sistema de diseño: "14 may 2026". */
@@ -108,6 +109,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       context={context}
       actions={
         <>
+          {data && <button onClick={() => setDialog({ kind: 'report' })} className={buttonSecondary}>Rendición</button>}
           {canPlan && <button onClick={() => setDialog({ kind: 'plan' })} className={buttonSecondary}>Nueva cuota</button>}
           {canWrite && <button onClick={() => setDialog({ kind: 'movement' })} className={buttonPrimary}>+ Nuevo movimiento</button>}
         </>
@@ -129,6 +131,9 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
         />
       )}
       {dialog?.kind === 'void' && <VoidDialog groupId={groupId} movement={dialog.movement} onClose={() => setDialog(null)} onSaved={saved} />}
+      {data && dialog?.kind === 'report' && (
+        <ReportDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} />
+      )}
       {data && dialog?.kind === 'plan' && (
         <PlanDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} onSaved={saved} />
       )}
