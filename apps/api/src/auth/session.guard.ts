@@ -17,6 +17,7 @@ export function readCookie(req: Request, name: string): string | undefined {
 export interface AuthUser {
   id: string;
   email: string;
+  name: string | null;
 }
 
 @Injectable()
@@ -27,7 +28,7 @@ export class SessionGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = await this.auth.userFromSession(readCookie(req, SESSION_COOKIE));
     if (!user) throw new UnauthorizedException('Inicia sesión para continuar.');
-    req.user = { id: user.id, email: user.email };
+    req.user = { id: user.id, email: user.email, name: user.name };
     return true;
   }
 }

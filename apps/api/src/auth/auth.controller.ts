@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Post, Res, UseGuards } from '@nestjs/common';
-import type { Response } from 'express';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { Limit } from '../common/rate-limit.guard.js';
 import { parseBody } from '../common/zod.js';
 import { AuthService } from './auth.service.js';
-import { CurrentUser, SESSION_COOKIE, SessionGuard, type AuthUser } from './session.guard.js';
+import { CurrentUser, readCookie, SESSION_COOKIE, SessionGuard, type AuthUser } from './session.guard.js';
 
 export function setSessionCookie(res: Response, session: { sessionToken: string; expiresAt: Date }) {
   res.cookie(SESSION_COOKIE, session.sessionToken, {
@@ -44,5 +44,13 @@ export class AuthController {
   @UseGuards(SessionGuard)
   me(@CurrentUser() user: AuthUser) {
     return user;
+  }
+
+  /** Cierra la sesión: borra la sesión del servidor y la cookie. */
+  @Post('logout')
+  @HttpCode(204)
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    await this.auth.endSession(readCookie(req, SESSION_COOKIE));
+    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', domain: process.env.COOKIE_DOMAIN });
   }
 }

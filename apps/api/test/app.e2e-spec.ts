@@ -58,6 +58,13 @@ describe('Colectia API (e2e)', () => {
     const gCookie = await login(`apoderado-${groupId}@e2e.cl`);
 
     await http().get('/auth/me').expect(401);
+    const me = await http().get('/auth/me').set('Cookie', tCookie).expect(200);
+    expect(me.body).toHaveProperty('name');
+    // Cerrar sesión invalida la cookie.
+    const extra = await login(`tesorero-${groupId}@e2e.cl`);
+    await http().post('/auth/logout').set('Cookie', extra).expect(204);
+    await http().get('/auth/me').set('Cookie', extra).expect(401);
+    await http().get('/auth/me').set('Cookie', tCookie).expect(200);
 
     // Plan: cuota mensual de 10.000 en marzo y abril para 2 familias = 4 aportes.
     const plan = await http()
@@ -253,6 +260,9 @@ describe('Colectia API (e2e)', () => {
       .send({ periodId: pid, type: 'EXPENSE', amount: 30_000, occurredOn: '2027-11-20', description: 'Reserva bus', categoryId: cat.id, activityId: act.body.id }).expect(201);
     const list = await http().get(`/groups/${gid}/periods/${pid}/activities`).set('Cookie', cookie).expect(200);
     expect(list.body[0]).toMatchObject({ name: 'Paseo fin de año', budget: 50_000, spent: 30_000, remaining: 20_000, executionRate: 60 });
+    expect(list.body[0].movements).toEqual([expect.objectContaining({ type: 'EXPENSE', amount: 30_000, description: 'Reserva bus' })]);
+    const movs = await http().get(`/groups/${gid}/periods/${pid}/movements`).set('Cookie', cookie).expect(200);
+    expect(movs.body.find((m: { description: string }) => m.description === 'Reserva bus').activity).toMatchObject({ id: act.body.id, name: 'Paseo fin de año' });
     // Editar presupuesto: se recalcula lo disponible; fecha fuera del año se rechaza.
     await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: '2028-01-02', budget: 80_000 }).expect(422);
     await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: null, budget: 80_000 }).expect(200);
