@@ -232,8 +232,8 @@ function RejectDialog({ groupId, report, onClose, onSaved }: { groupId: string; 
   );
 }
 
-/** Recordatorios por correo: activación automática y envío manual. */
-export function RemindersCard({ groupId, periodId, open }: { groupId: string; periodId: string; open: boolean }) {
+/** Recordatorios por correo (ventana opcional): activación automática y envío manual. */
+export function RemindersDialog({ groupId, periodId, onClose }: { groupId: string; periodId: string; onClose: () => void }) {
   const [settings, setSettings] = useState<{ enabled: boolean; lastSentAt: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
@@ -267,26 +267,30 @@ export function RemindersCard({ groupId, periodId, open }: { groupId: string; pe
     }
   }
 
-  if (!settings || !open) return null;
   return (
-    <Card className="flex flex-col gap-gutter-sm">
-      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div>
-          <h2 className="font-headline font-semibold text-title-md text-on-surface">Recordatorios de cuotas</h2>
-          <p className="text-body-md text-on-surface-variant">
-            Correo a cada familia con sus cuotas vencidas o que vencen en 3 días. Como máximo uno por semana por familia.
-            {settings.lastSentAt ? ` Último envío: ${shortDate(settings.lastSentAt)}.` : ''}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-gutter-sm">
-          <label className="flex items-center gap-2 text-label-lg text-on-surface cursor-pointer">
-            <input type="checkbox" checked={settings.enabled} onChange={toggle} className="accent-primary" />
-            Automáticos
+    <Dialog title="Recordatorios de cuotas" onClose={onClose}>
+      <p className="text-body-md text-on-surface-variant">
+        Envía un correo a cada familia con sus cuotas vencidas o que vencen en 3 días. Cada familia recibe como máximo uno por semana y solo ve su propia deuda.
+      </p>
+      {!settings ? (
+        <p className="text-body-md text-on-surface-variant">Cargando…</p>
+      ) : (
+        <>
+          <label className="flex items-start gap-2 text-body-md text-on-surface cursor-pointer">
+            <input type="checkbox" checked={settings.enabled} onChange={toggle} className="mt-1 accent-primary" />
+            <span>
+              Enviar automáticamente
+              <span className="block text-label-sm font-normal text-on-surface-variant">Una revisión diaria a las 10:00. Apagado por defecto.</span>
+            </span>
           </label>
-          <button disabled={busy} onClick={sendNow} className={buttonSecondary}>{busy ? 'Enviando…' : 'Enviar ahora'}</button>
-        </div>
-      </div>
+          {settings.lastSentAt && <p className="text-label-sm font-normal text-on-surface-variant">Último envío: {shortDate(settings.lastSentAt)}.</p>}
+        </>
+      )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-    </Card>
+      <div className="flex justify-end gap-gutter-sm">
+        <button type="button" onClick={onClose} className={buttonSecondary}>Cerrar</button>
+        <button disabled={busy || !settings} onClick={sendNow} className={buttonPrimary}>{busy ? 'Enviando…' : 'Enviar ahora'}</button>
+      </div>
+    </Dialog>
   );
 }
