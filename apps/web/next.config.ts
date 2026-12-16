@@ -12,7 +12,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Imagen de Docker mínima: Next copia solo lo necesario a .next/standalone.
   output: "standalone",
-  outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
+  // Raíz del monorepo; process.cwd() es apps/web al correr con pnpm --filter web.
+  outputFileTracingRoot: path.resolve(process.cwd(), "../.."),
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
