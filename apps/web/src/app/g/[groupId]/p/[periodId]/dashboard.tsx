@@ -18,7 +18,7 @@ import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, inputClass, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
 import { CloseDialog, MovementDialog, PlanDialog, ReportDialog, VoidDialog } from './forms';
-import { PaymentReportsCard, RemindersCard, ReportPaymentDialog, type PaymentReport } from './cobranza';
+import { PaymentReportsCard, RemindersDialog, ReportPaymentDialog, type PaymentReport } from './cobranza';
 import { useRouter } from 'next/navigation';
 import { groupLinks } from '@/components/nav';
 
@@ -65,6 +65,7 @@ type DialogState =
   | { kind: 'plan' }
   | { kind: 'report' }
   | { kind: 'close' }
+  | { kind: 'reminders' }
   | { kind: 'inform'; contribution: Contribution }
   | null;
 
@@ -140,6 +141,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       actions={
         <>
           {data && <button onClick={() => setDialog({ kind: 'report' })} className={buttonSecondary}>Rendición</button>}
+          {canPlan && <button onClick={() => setDialog({ kind: 'reminders' })} className={buttonGhost}>Recordatorios</button>}
           {canClose && <button onClick={() => setDialog({ kind: 'close' })} className={buttonSecondary}>Cerrar período</button>}
           {canPlan && <button onClick={() => setDialog({ kind: 'plan' })} className={buttonSecondary}>Nueva cuota</button>}
           {canWrite && <button onClick={() => setDialog({ kind: 'movement' })} className={buttonPrimary}>+ Nuevo movimiento</button>}
@@ -156,11 +158,11 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
           canWrite={canWrite}
           canPlan={canPlan}
           canInform={canInform}
-          open={open}
           onAction={setDialog}
           onChange={load}
         />
       )}
+      {dialog?.kind === 'reminders' && <RemindersDialog groupId={groupId} periodId={periodId} onClose={() => setDialog(null)} />}
       {data && dialog?.kind === 'inform' && (
         <ReportPaymentDialog groupId={groupId} year={data.s.period.year} contribution={dialog.contribution} onClose={() => setDialog(null)} onSaved={saved} />
       )}
@@ -213,7 +215,6 @@ function Content({
   canWrite,
   canPlan,
   canInform,
-  open,
   onAction,
   onChange,
 }: {
@@ -228,12 +229,12 @@ function Content({
   canWrite: boolean;
   canPlan: boolean;
   canInform: boolean;
-  open: boolean;
   onAction: (d: DialogState) => void;
   onChange: () => void;
 }) {
   const rate = s.collection.collectionRate;
   const informed = new Set(r.filter((x) => x.status === 'PENDING').map((x) => x.contributionId));
+  const mv = useMovementFilters(m);
   return (
     <>
       {s.period.status === 'CLOSED' && (
@@ -287,7 +288,6 @@ function Content({
         </Kpi>
       </section>
 
-      {canPlan && <RemindersCard groupId={groupId} periodId={periodId} open={open} />}
       <PaymentReportsCard groupId={groupId} reports={r} canReview={canWrite} onChange={onChange} />
       <Contributions
         c={c}
@@ -306,6 +306,7 @@ function Content({
         <header className="px-gutter-lg pt-gutter-lg pb-gutter-md">
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Ingresos y egresos</h2>
           <p className="text-body-md text-on-surface-variant">Los movimientos anulados se conservan para mantener la trazabilidad.</p>
+          {m.length > 0 && <MovementFilters f={mv} />}
         </header>
         <div className="relative overflow-x-auto">
           <table className="w-full">
@@ -323,7 +324,10 @@ function Content({
               {m.length === 0 && (
                 <tr><td colSpan={canWrite ? 6 : 5} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
               )}
-              {m.map((x) => {
+              {m.length > 0 && mv.rows.length === 0 && (
+                <tr><td colSpan={canWrite ? 6 : 5} className={`${td} text-on-surface-variant`}>Ningún movimiento coincide con el filtro.</td></tr>
+              )}
+              {mv.rows.map((x) => {
                 const voided = x.status === 'VOIDED';
                 const color = voided ? 'text-on-surface-variant line-through' : x.type === 'INCOME' ? 'text-secondary' : 'text-error';
                 return (
@@ -353,6 +357,17 @@ function Content({
                 );
               })}
             </tbody>
+            {mv.rows.length > 0 && mv.filtered && (
+              <tfoot className="border-t border-outline-variant/60 bg-surface-container-low">
+                <tr>
+                  <td colSpan={canWrite ? 6 : 5} className={`${td} text-label-sm text-on-surface-variant`}>
+                    {mv.rows.length} de {m.length} movimientos · Ingresos <span className="text-secondary tabular-nums">{formatClp(mv.income)}</span> · Egresos{' '}
+                    <span className="text-error tabular-nums">{formatClp(mv.expense)}</span> · Neto <span className="tabular-nums">{formatClp(mv.income - mv.expense)}</span>
+                    <span className="font-normal"> (sin anulados)</span>
+                  </td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </Card>
@@ -743,5 +758,107 @@ function FamilyRows({
           </tr>
         ))}
     </>
+  );
+}
+
+type MovementSort = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
+type MovementKind = 'all' | 'INCOME' | 'EXPENSE';
+type DateRange = 'all' | '30d' | 'month';
+
+const monthLabel = (ym: string) => {
+  const [y, mo] = ym.split('-').map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('es-CL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const categoryOf = (x: Movement) => x.category?.name ?? 'Pago de aporte';
+
+/** Filtros rápidos de movimientos: período (mes o últimos 30 días), tipo, categoría y orden. */
+function useMovementFilters(m: Movement[]) {
+  const [range, setRange] = useState<DateRange>('all');
+  const [month, setMonth] = useState('');
+  const [kind, setKind] = useState<MovementKind>('all');
+  const [category, setCategory] = useState('');
+  const [sort, setSort] = useState<MovementSort>('date-desc');
+  const [since] = useState(() => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+  const months = useMemo(() => [...new Set(m.map((x) => x.occurredOn.slice(0, 7)))].sort().reverse(), [m]);
+  const categories = useMemo(() => [...new Set(m.map(categoryOf))].sort((a, b) => a.localeCompare(b, 'es')), [m]);
+  const rows = useMemo(() => {
+    const out = m.filter(
+      (x) =>
+        (range === 'all' || (range === 'month' ? !month || x.occurredOn.startsWith(month) : x.occurredOn.slice(0, 10) >= since)) &&
+        (kind === 'all' || x.type === kind) &&
+        (!category || categoryOf(x) === category),
+    );
+    const cmp: Record<MovementSort, (a: Movement, b: Movement) => number> = {
+      'date-desc': (a, b) => b.occurredOn.localeCompare(a.occurredOn),
+      'date-asc': (a, b) => a.occurredOn.localeCompare(b.occurredOn),
+      'amount-desc': (a, b) => b.amount - a.amount,
+      'amount-asc': (a, b) => a.amount - b.amount,
+    };
+    return [...out].sort(cmp[sort]);
+  }, [m, range, month, kind, category, sort, since]);
+  const confirmed = rows.filter((x) => x.status === 'CONFIRMED');
+  const income = confirmed.filter((x) => x.type === 'INCOME').reduce((a, x) => a + x.amount, 0);
+  const expense = confirmed.filter((x) => x.type === 'EXPENSE').reduce((a, x) => a + x.amount, 0);
+  const filtered = range !== 'all' || kind !== 'all' || !!category;
+  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, sort, setSort, rows, income, expense, filtered };
+}
+
+function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
+  const kinds: [MovementKind, string][] = [
+    ['all', 'Todos'],
+    ['INCOME', 'Ingresos'],
+    ['EXPENSE', 'Egresos'],
+  ];
+  const periodValue = f.range === 'month' ? f.month : f.range;
+  return (
+    <div className="mt-gutter-md flex flex-col md:flex-row md:flex-wrap md:items-center gap-gutter-sm">
+      <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
+        {kinds.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={f.kind === k}
+            onClick={() => f.setKind(k)}
+            className={`px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${f.kind === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <select
+        aria-label="Filtrar por fecha"
+        value={periodValue}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === 'all' || v === '30d') {
+            f.setRange(v);
+            f.setMonth('');
+          } else {
+            f.setRange('month');
+            f.setMonth(v);
+          }
+        }}
+        className={`${inputClass} md:w-52`}
+      >
+        <option value="all">Todo el período</option>
+        <option value="30d">Últimos 30 días</option>
+        {f.months.map((ym) => (
+          <option key={ym} value={ym}>{monthLabel(ym)}</option>
+        ))}
+      </select>
+      <select aria-label="Filtrar por categoría" value={f.category} onChange={(e) => f.setCategory(e.target.value)} className={`${inputClass} md:w-52`}>
+        <option value="">Todas las categorías</option>
+        {f.categories.map((c) => (
+          <option key={c} value={c}>{c}</option>
+        ))}
+      </select>
+      <select aria-label="Ordenar" value={f.sort} onChange={(e) => f.setSort(e.target.value as MovementSort)} className={`${inputClass} md:w-52`}>
+        <option value="date-desc">Más recientes</option>
+        <option value="date-asc">Más antiguos</option>
+        <option value="amount-desc">Monto mayor a menor</option>
+        <option value="amount-asc">Monto menor a mayor</option>
+      </select>
+    </div>
   );
 }
