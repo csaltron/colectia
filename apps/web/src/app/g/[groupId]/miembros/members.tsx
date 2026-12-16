@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RoleLabel, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
-import { buttonGhost, buttonPrimary, Card, Field, inputClass, Notice } from '@/components/ui';
-import { api } from '@/lib/api';
+import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice } from '@/components/ui';
+import { api, postForm } from '@/lib/api';
 import { groupLinks } from '@/components/nav';
 
 interface Family {
@@ -69,6 +69,7 @@ export function Members({ groupId }: { groupId: string }) {
 function Families({ groupId, families, onChange }: { groupId: string; families: Family[]; onChange: () => void }) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -89,10 +90,23 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
 
   return (
     <Card className="flex flex-col gap-gutter-md">
-      <header>
-        <h2 className="font-headline font-semibold text-title-md text-on-surface">Familias ({families.filter((f) => f.active).length})</h2>
-        <p className="text-body-md text-on-surface-variant">Unidad de cobro de las cuotas. Solo un nombre visible: no se guardan RUT ni datos de los estudiantes.</p>
+      <header className="flex items-start justify-between gap-gutter-sm">
+        <div>
+          <h2 className="font-headline font-semibold text-title-md text-on-surface">Familias ({families.filter((f) => f.active).length})</h2>
+          <p className="text-body-md text-on-surface-variant">Unidad de cobro de las cuotas. Solo un nombre visible: no se guardan RUT ni datos de los estudiantes.</p>
+        </div>
+        <button onClick={() => setImporting(true)} className={`${buttonSecondary} shrink-0`}>Importar Excel</button>
       </header>
+      {importing && (
+        <ImportDialog
+          groupId={groupId}
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            setImporting(false);
+            onChange();
+          }}
+        />
+      )}
       <form onSubmit={add} className="flex gap-gutter-sm">
         <input required minLength={2} placeholder="Familia Pérez" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         <button className={buttonPrimary}>Agregar</button>
@@ -218,5 +232,124 @@ function MemberList({ o }: { o: Overview }) {
         </table>
       </div>
     </Card>
+  );
+}
+
+interface ImportResult {
+  dryRun: boolean;
+  rows: { line: number; displayName: string; email?: string; action: 'create' | 'skip' }[];
+  errors: { line: number; message: string }[];
+  created: number;
+  invited: number;
+}
+
+/** Plantilla CSV con punto y coma: Excel en español la abre en columnas. */
+function downloadTemplate() {
+  const csv = '\uFEFFFamilia;Correo apoderado\nFamilia Pérez;apoderado@correo.cl\nFamilia Soto;\n';
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'plantilla-familias.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function ImportDialog({ groupId, onClose, onDone }: { groupId: string; onClose: () => void; onDone: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [invite, setInvite] = useState(false);
+  const [preview, setPreview] = useState<ImportResult | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send(dryRun: boolean) {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    const body = new FormData();
+    body.append('invite', String(invite));
+    body.append('file', file);
+    try {
+      const res = await postForm<ImportResult>(`/groups/${groupId}/families/import${dryRun ? '?dryRun=1' : ''}`, body);
+      if (dryRun) setPreview(res);
+      else setResult(res);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const toCreate = preview?.rows.filter((r) => r.action === 'create').length ?? 0;
+  const withEmail = preview?.rows.filter((r) => r.email).length ?? 0;
+
+  if (result) {
+    return (
+      <Dialog title="Importación lista" onClose={onDone}>
+        <Notice>
+          Se crearon {result.created} familia(s){result.invited ? ` y se enviaron ${result.invited} invitación(es)` : ''}.
+          {result.errors.length ? ` ${result.errors.length} fila(s) con error no se importaron.` : ''}
+        </Notice>
+        <div className="flex justify-end">
+          <button onClick={onDone} className={buttonPrimary}>Listo</button>
+        </div>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog title="Importar familias" onClose={onClose}>
+      <p className="text-body-md text-on-surface-variant">
+        Sube un Excel (.xlsx) o CSV con una columna <span className="text-on-surface">Familia</span> y, si quieres, <span className="text-on-surface">Correo apoderado</span>. Las familias que ya existen se omiten.{' '}
+        <button type="button" onClick={downloadTemplate} className="text-primary underline">Descargar plantilla</button>
+      </p>
+      <Field label="Planilla">
+        <input
+          type="file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setPreview(null);
+          }}
+          className={inputClass}
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-body-md text-on-surface">
+        <input type="checkbox" checked={invite} onChange={(e) => setInvite(e.target.checked)} className="mt-1 accent-primary" />
+        Enviar invitación por correo a cada apoderado de la planilla (válida 14 días).
+      </label>
+      {error && <Notice tone="error">{error}</Notice>}
+      {preview && (
+        <div className="flex flex-col gap-gutter-sm">
+          <p className="text-body-md text-on-surface">
+            {toCreate} familia(s) nuevas, {preview.rows.length - toCreate} ya existentes{invite ? `, ${withEmail} con correo para invitar` : ''}.
+          </p>
+          <ul className="max-h-60 overflow-y-auto divide-y divide-outline-variant/40 border border-outline-variant/60 rounded-md">
+            {preview.rows.map((r) => (
+              <li key={r.line} className="px-3 py-1.5 flex items-center justify-between gap-gutter-sm text-body-md">
+                <span className={r.action === 'skip' ? 'text-on-surface-variant' : 'text-on-surface'}>
+                  {r.displayName}
+                  {r.email && <span className="text-label-sm font-normal text-on-surface-variant"> · {r.email}</span>}
+                </span>
+                <span className="text-label-sm text-on-surface-variant">{r.action === 'create' ? 'Nueva' : 'Ya existe'}</span>
+              </li>
+            ))}
+            {preview.errors.map((e) => (
+              <li key={`e${e.line}`} className="px-3 py-1.5 text-label-sm text-error">{e.line ? `Fila ${e.line}: ` : ''}{e.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex justify-end gap-gutter-sm">
+        <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+        {preview ? (
+          <button disabled={busy || (toCreate === 0 && !(invite && withEmail))} onClick={() => send(false)} className={buttonPrimary}>
+            {busy ? 'Importando…' : `Importar ${toCreate} familia(s)`}
+          </button>
+        ) : (
+          <button disabled={busy || !file} onClick={() => send(true)} className={buttonPrimary}>{busy ? 'Revisando…' : 'Revisar'}</button>
+        )}
+      </div>
+    </Dialog>
   );
 }

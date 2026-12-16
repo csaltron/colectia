@@ -33,3 +33,14 @@ export async function uploadFile<T>(path: string, file: File): Promise<T> {
   }
   return res.json() as Promise<T>;
 }
+
+/** Envía un formulario multipart completo (archivo y campos). */
+export async function postForm<T>(path: string, body: FormData): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { method: 'POST', body, credentials: 'include' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const detail = Array.isArray(data.issues) && data.issues[0]?.message;
+    throw new ApiError(res.status, detail || data.message || 'No se pudo enviar el formulario');
+  }
+  return res.json() as Promise<T>;
+}

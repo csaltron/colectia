@@ -78,8 +78,10 @@ CONN=$(gcloud sql instances describe $SQL_INSTANCE --format='value(connectionNam
 printf 'postgresql://colectia:%s@localhost/colectia?host=/cloudsql/%s' "$DB_PASS" "$CONN" \
   | gcloud secrets create database-url --data-file=-
 printf '%s' 'CLAVE_SMTP_DEL_PROVEEDOR' | gcloud secrets create smtp-pass --data-file=-
+# Secreto de la tarea diaria de recordatorios (sección 8b).
+openssl rand -hex 32 | tr -d '\n' | gcloud secrets create cron-secret --data-file=-
 
-for s in database-url smtp-pass; do
+for s in database-url smtp-pass cron-secret; do
   gcloud secrets add-iam-policy-binding $s --member=serviceAccount:$API_SA --role=roles/secretmanager.secretAccessor
 done
 ```
@@ -120,7 +122,7 @@ gcloud run jobs execute colectia-migrate --region=$REGION --wait
 ```bash
 gcloud run deploy colectia-api --image=$IMG/api:$TAG --region=$REGION \
   --service-account=$API_SA --add-cloudsql-instances=$CONN \
-  --set-secrets=DATABASE_URL=database-url:latest,SMTP_PASS=smtp-pass:latest \
+  --set-secrets=DATABASE_URL=database-url:latest,SMTP_PASS=smtp-pass:latest,CRON_SECRET=cron-secret:latest \
   --set-env-vars=WEB_URL=https://app.colectia.cl,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@colectia.cl>' \
   --no-allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
 ```
@@ -133,6 +135,26 @@ gcloud run services add-iam-policy-binding colectia-api --region=$REGION \
 ```
 
 > Pendiente en el código: hoy el proxy de la web no adjunta el token de identidad de Google. Hasta agregarlo, despliega la API con `--allow-unauthenticated`. La API ya exige sesión en cada endpoint sensible, pero cerrarla a nivel de red agrega una capa más.
+
+## 8b. Recordatorios diarios de cuotas
+
+Cada curso los activa desde su resumen financiero ("Recordatorios de cuotas", apagados por defecto). Cloud Scheduler llama una vez al día a `POST /internal/reminders/run` con el encabezado `X-Cron-Secret`. Cada familia recibe como máximo un correo por semana, solo con sus propias cuotas vencidas o que vencen en 3 días.
+
+```bash
+gcloud services enable cloudscheduler.googleapis.com
+export SCHED_SA=colectia-scheduler@$PROJECT_ID.iam.gserviceaccount.com
+gcloud iam service-accounts create colectia-scheduler
+gcloud run services add-iam-policy-binding colectia-api --region=$REGION \
+  --member=serviceAccount:$SCHED_SA --role=roles/run.invoker
+API_URL=$(gcloud run services describe colectia-api --region=$REGION --format='value(status.url)')
+gcloud scheduler jobs create http colectia-recordatorios --location=$REGION \
+  --schedule='0 10 * * *' --time-zone='America/Santiago' \
+  --uri="$API_URL/internal/reminders/run" --http-method=POST \
+  --headers="X-Cron-Secret=$(gcloud secrets versions access latest --secret=cron-secret)" \
+  --oidc-service-account-email=$SCHED_SA --oidc-token-audience="$API_URL"
+```
+
+Sin `CRON_SECRET` el endpoint responde 404. Para probarlo: `gcloud scheduler jobs run colectia-recordatorios --location=$REGION`.
 
 ## 9. Web
 
@@ -213,4 +235,5 @@ Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TR
 | API | `STORAGE_DRIVER`, `GCS_BUCKET` | `gcs` y el nombre del bucket. `local` está prohibido en producción |
 | API | `MAIL_DRIVER` | `smtp`. `console` está prohibido en producción |
 | API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Datos del proveedor de correo |
+| API | `CRON_SECRET` | Secreto. Protege `POST /internal/reminders/run` (recordatorios diarios) |
 | Web | `API_INTERNAL_URL` | URL de `colectia-api`. Se lee al arrancar, no al compilar |

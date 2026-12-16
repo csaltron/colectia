@@ -1,5 +1,6 @@
 import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
-import { PRIVACY_POLICY_VERSION, type CreateGroupInput, type Role } from '@colectia/domain';
+import { familyKey, parseFamilyImport, PRIVACY_POLICY_VERSION, type CreateGroupInput, type Role } from '@colectia/domain';
+import { readTable } from './family-import.js';
 import { hashToken, newToken } from '../auth/tokens.js';
 import { Mailer } from '../mail/mailer.js';
 import { invitationEmail } from '../mail/templates.js';
@@ -56,6 +57,43 @@ export class GroupsService {
     if (!family) throw new NotFoundException('Familia no encontrada.');
     await this.prisma.family.update({ where: { id: familyId }, data: { active } });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: active ? 'family.activate' : 'family.deactivate', entity: 'Family', entityId: familyId } });
+  }
+
+  /**
+   * Importa familias desde una planilla. Con dryRun solo devuelve la vista previa.
+   * Las familias que ya existen (mismo nombre sin importar mayúsculas ni tildes) se omiten.
+   * Con invite, cada fila con correo recibe una invitación como apoderado de su familia.
+   */
+  async importFamilies(groupId: string, userId: string, buffer: Buffer, opts: { dryRun: boolean; invite: boolean }) {
+    const { rows, errors } = parseFamilyImport(await readTable(buffer));
+    const existing = await this.prisma.family.findMany({ where: { groupId }, select: { id: true, displayName: true } });
+    const byKey = new Map(existing.map((f) => [familyKey(f.displayName), f.id]));
+    const pendingInvites = new Set(
+      (await this.prisma.invitation.findMany({ where: { groupId, acceptedAt: null, expiresAt: { gt: new Date() } }, select: { email: true } })).map((i) => i.email),
+    );
+
+    const preview = rows.map((r) => ({ ...r, action: byKey.has(familyKey(r.displayName)) ? ('skip' as const) : ('create' as const) }));
+    if (opts.dryRun) return { dryRun: true, rows: preview, errors, created: 0, invited: 0 };
+
+    let created = 0;
+    let invited = 0;
+    for (const r of preview) {
+      let familyId = byKey.get(familyKey(r.displayName));
+      if (!familyId) {
+        familyId = (await this.createFamily(groupId, userId, r.displayName)).id;
+        byKey.set(familyKey(r.displayName), familyId);
+        created += 1;
+      }
+      if (opts.invite && r.email && !pendingInvites.has(r.email)) {
+        await this.invite(groupId, userId, r.email, 'GUARDIAN', familyId);
+        pendingInvites.add(r.email);
+        invited += 1;
+      }
+    }
+    await this.prisma.auditLog.create({
+      data: { groupId, actorId: userId, action: 'family.import', entity: 'Group', entityId: groupId, after: { created, invited, rows: rows.length, errors: errors.length } },
+    });
+    return { dryRun: false, rows: preview, errors, created, invited };
   }
 
   /** Vista de administración: familias, miembros e invitaciones pendientes. */
