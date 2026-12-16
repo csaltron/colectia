@@ -98,3 +98,31 @@ export const createActivitySchema = z.object({
   budget: z.number().int().min(0).max(100_000_000).default(0),
 });
 export type CreateActivityInput = z.infer<typeof createActivitySchema>;
+
+/**
+ * Pago informado por un apoderado. Llega como multipart, así que el monto viene como texto.
+ * No es dinero hasta que tesorería lo aprueba.
+ */
+export const reportPaymentSchema = z.object({
+  contributionId: z.string().min(1),
+  amount: z.coerce.number().pipe(clpSchema),
+  paidOn: isoDate,
+  note: z.string().trim().max(300).optional(),
+});
+export type ReportPaymentInput = z.infer<typeof reportPaymentSchema>;
+
+export const PaymentReportStatus = { PENDING: 'PENDING', APPROVED: 'APPROVED', REJECTED: 'REJECTED' } as const;
+export type PaymentReportStatus = (typeof PaymentReportStatus)[keyof typeof PaymentReportStatus];
+export const PaymentReportStatusLabel: Record<PaymentReportStatus, string> = {
+  PENDING: 'Por revisar',
+  APPROVED: 'Aprobado',
+  REJECTED: 'Rechazado',
+};
+
+export const reviewPaymentReportSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('APPROVE') }),
+  z.object({ decision: z.literal('REJECT'), reason: z.string().trim().min(5).max(300) }),
+]);
+export type ReviewPaymentReportInput = z.infer<typeof reviewPaymentReportSchema>;
+
+export const reminderSettingsSchema = z.object({ enabled: z.boolean() });

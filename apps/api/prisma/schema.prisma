@@ -116,17 +116,20 @@ model School {
 
 /// Curso o grupo.
 model Group {
-  id          String       @id @default(cuid())
-  schoolId    String
-  school      School       @relation(fields: [schoolId], references: [id])
-  name        String // p. ej. "3° Básico A"
-  createdAt   DateTime     @default(now())
-  periods     Period[]
-  memberships Membership[]
-  invitations Invitation[]
-  families    Family[]
-  categories  Category[]
-  auditLogs   AuditLog[]
+  id               String        @id @default(cuid())
+  schoolId         String
+  school           School        @relation(fields: [schoolId], references: [id])
+  name             String // p. ej. "3° Básico A"
+  /// Recordatorios automáticos de cuotas por correo. Opt-in de tesorería.
+  remindersEnabled Boolean       @default(false)
+  createdAt        DateTime      @default(now())
+  periods          Period[]
+  memberships      Membership[]
+  invitations      Invitation[]
+  families         Family[]
+  categories       Category[]
+  auditLogs        AuditLog[]
+  reminders        ReminderLog[]
 }
 
 model Period {
@@ -143,19 +146,22 @@ model Period {
   movements      Movement[]
   activities     Activity[]
   closure        PeriodClosure?
+  paymentReports PaymentReport[]
 
   @@unique([groupId, year])
 }
 
 /// Unidad de cobro. Sin RUT ni datos de estudiantes en el MVP (minimización).
 model Family {
-  id            String         @id @default(cuid())
-  groupId       String
-  group         Group          @relation(fields: [groupId], references: [id])
-  displayName   String // p. ej. "Familia Pérez"
-  active        Boolean        @default(true)
-  memberships   Membership[]
-  contributions Contribution[]
+  id             String          @id @default(cuid())
+  groupId        String
+  group          Group           @relation(fields: [groupId], references: [id])
+  displayName    String // p. ej. "Familia Pérez"
+  active         Boolean         @default(true)
+  memberships    Membership[]
+  contributions  Contribution[]
+  reminders      ReminderLog[]
+  paymentReports PaymentReport[]
 }
 
 /// Un usuario puede tener varios roles en un curso: una fila por rol.
@@ -236,6 +242,7 @@ model Contribution {
   voidReason     String?
   createdAt      DateTime          @default(now())
   payments       Movement[]
+  paymentReports PaymentReport[]
 
   @@index([periodId, familyId])
 }
@@ -266,6 +273,7 @@ model Movement {
   corrects       Movement?      @relation("Correction", fields: [correctsId], references: [id])
   correctedBy    Movement?      @relation("Correction")
   receipts       Receipt[]
+  paymentReport  PaymentReport?
 
   @@index([periodId, occurredOn])
 }
@@ -338,4 +346,59 @@ model SurplusAllocation {
   destination SurplusDestination
   amount      Int
   note        String?
+}
+
+// ---------- Cobranza ----------
+
+enum PaymentReportStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Pago informado por un apoderado con su comprobante. No es dinero hasta que tesorería
+/// lo aprueba: al aprobar se crea el Movimiento y el comprobante pasa a ese movimiento.
+model PaymentReport {
+  id             String              @id @default(cuid())
+  periodId       String
+  period         Period              @relation(fields: [periodId], references: [id])
+  contributionId String
+  contribution   Contribution        @relation(fields: [contributionId], references: [id])
+  familyId       String
+  family         Family              @relation(fields: [familyId], references: [id])
+  amount         Int
+  paidOn         DateTime            @db.Date
+  note           String?
+  storageKey     String              @unique
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  status         PaymentReportStatus @default(PENDING)
+  createdById    String
+  createdAt      DateTime            @default(now())
+  reviewedById   String?
+  reviewedAt     DateTime?
+  rejectReason   String?
+  movementId     String?             @unique
+  movement       Movement?           @relation(fields: [movementId], references: [id])
+
+  @@index([periodId, status])
+  @@index([contributionId])
+}
+
+/// Registro de recordatorios enviados, para respetar la cadencia por familia.
+model ReminderLog {
+  id         String   @id @default(cuid())
+  groupId    String
+  group      Group    @relation(fields: [groupId], references: [id])
+  familyId   String
+  family     Family   @relation(fields: [familyId], references: [id])
+  periodId   String
+  /// "auto" (tarea diaria) o "manual" (botón de tesorería).
+  trigger    String
+  recipients Int
+  total      Int
+  sentAt     DateTime @default(now())
+
+  @@index([familyId, sentAt])
 }

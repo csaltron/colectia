@@ -29,6 +29,8 @@ export const Permission = {
   CONTRIBUTIONS_READ_ALL: 'contributions:read-all',
   CONTRIBUTIONS_READ_OWN: 'contributions:read-own',
   AUDIT_READ: 'audit:read',
+  /** Informar un pago propio con su comprobante, para que tesorería lo valide. */
+  PAYMENTS_REPORT: 'payments:report',
 } as const;
 export type Permission = (typeof Permission)[keyof typeof Permission];
 
@@ -62,7 +64,7 @@ export const RolePermissions: Record<Role, readonly Permission[]> = {
   ],
   // [Suposición] El apoderado ve movimientos y comprobantes del curso (transparencia,
   // PRD 5.7) pero solo los aportes de su propia familia, no los de otras.
-  GUARDIAN: [P.MOVEMENTS_READ, P.RECEIPTS_READ, P.REPORTS_READ, P.CONTRIBUTIONS_READ_OWN],
+  GUARDIAN: [P.MOVEMENTS_READ, P.RECEIPTS_READ, P.REPORTS_READ, P.CONTRIBUTIONS_READ_OWN, P.PAYMENTS_REPORT],
 };
 
 /** Un usuario puede tener varios roles en un mismo curso (p. ej. tesorero y apoderado). */

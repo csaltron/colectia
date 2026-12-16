@@ -1,4 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MAX_IMPORT_BYTES } from './family-import.js';
 import type { Response } from 'express';
 import {
   acceptInvitationSchema,
@@ -51,6 +53,23 @@ export class GroupsController {
   async createFamily(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
     await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
     return this.groups.createFamily(groupId, user.id, parseBody(createFamilySchema, body).displayName);
+  }
+
+  /** Importación desde Excel o CSV. dryRun=1 devuelve la vista previa sin crear nada. */
+  @Post('groups/:groupId/families/import')
+  @UseGuards(SessionGuard)
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } }))
+  async importFamilies(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Query('dryRun') dryRun: string | undefined,
+    @Body() body: { invite?: string },
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    if (!file) throw new BadRequestException('Adjunta una planilla .xlsx o .csv.');
+    return this.groups.importFamilies(groupId, user.id, file.buffer, { dryRun: dryRun === '1' || dryRun === 'true', invite: body?.invite === 'true' });
   }
 
   @Post('groups/:groupId/families/:familyId/active')

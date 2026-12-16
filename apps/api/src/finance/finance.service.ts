@@ -19,7 +19,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** Transacciones serializables: evitan que dos pagos simultáneos sobrepasen un aporte. */
-const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable };
+export const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable };
 
 @Injectable()
 export class FinanceService {
@@ -68,52 +68,55 @@ export class FinanceService {
     return this.prisma.movement.findMany({
       where: { periodId },
       orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
-      include: { category: { select: { name: true } }, receipts: { select: { id: true, fileName: true } } },
+      include: { category: { select: { name: true } }, receipts: { select: { id: true, fileName: true } }, paymentReport: { select: { id: true } } },
     });
   }
 
   async createMovement(groupId: string, actorId: string, input: CreateMovementInput) {
-    return this.prisma.$transaction(async (tx) => {
-      const period = await tx.period.findFirst({ where: { id: input.periodId, groupId } });
-      if (!period) throw new NotFoundException('Período no encontrado.');
-      assertPeriodOpen(period.status === 'CLOSED');
-      assertDateInPeriod(input.occurredOn, period.year);
+    return this.prisma.$transaction((tx) => this.createMovementTx(tx, groupId, actorId, input), SERIALIZABLE);
+  }
 
-      if (input.contributionId) {
-        const contribution = await tx.contribution.findFirst({
-          where: { id: input.contributionId, periodId: period.id },
-          include: { payments: { select: { amount: true, status: true } } },
-        });
-        if (!contribution) throw new NotFoundException('Aporte no encontrado.');
-        assertPaymentAllowed(contribution, contribution.payments, input.amount);
-      }
-      if (input.activityId) {
-        const activity = await tx.activity.findFirst({ where: { id: input.activityId, periodId: period.id } });
-        if (!activity) throw new NotFoundException('Actividad no encontrada en este período.');
-      }
-      if (input.categoryId) {
-        const category = await tx.category.findFirst({ where: { id: input.categoryId, groupId, type: input.type } });
-        if (!category) throw new NotFoundException('Categoría no encontrada para este tipo de movimiento.');
-      }
+  /** Reglas de un movimiento nuevo, reutilizables dentro de otra transacción (p. ej. aprobar un pago informado). */
+  async createMovementTx(tx: Prisma.TransactionClient, groupId: string, actorId: string, input: CreateMovementInput) {
+    const period = await tx.period.findFirst({ where: { id: input.periodId, groupId } });
+    if (!period) throw new NotFoundException('Período no encontrado.');
+    assertPeriodOpen(period.status === 'CLOSED');
+    assertDateInPeriod(input.occurredOn, period.year);
 
-      const movement = await tx.movement.create({
-        data: {
-          periodId: period.id,
-          type: input.type,
-          amount: input.amount,
-          occurredOn: new Date(input.occurredOn),
-          description: input.description,
-          categoryId: input.categoryId,
-          contributionId: input.contributionId,
-          activityId: input.activityId,
-          createdById: actorId,
-        },
+    if (input.contributionId) {
+      const contribution = await tx.contribution.findFirst({
+        where: { id: input.contributionId, periodId: period.id },
+        include: { payments: { select: { amount: true, status: true } } },
       });
-      await tx.auditLog.create({
-        data: { groupId, actorId, action: 'movement.create', entity: 'Movement', entityId: movement.id, after: movement as unknown as Prisma.InputJsonValue },
-      });
-      return movement;
-    }, SERIALIZABLE);
+      if (!contribution) throw new NotFoundException('Aporte no encontrado.');
+      assertPaymentAllowed(contribution, contribution.payments, input.amount);
+    }
+    if (input.activityId) {
+      const activity = await tx.activity.findFirst({ where: { id: input.activityId, periodId: period.id } });
+      if (!activity) throw new NotFoundException('Actividad no encontrada en este período.');
+    }
+    if (input.categoryId) {
+      const category = await tx.category.findFirst({ where: { id: input.categoryId, groupId, type: input.type } });
+      if (!category) throw new NotFoundException('Categoría no encontrada para este tipo de movimiento.');
+    }
+
+    const movement = await tx.movement.create({
+      data: {
+        periodId: period.id,
+        type: input.type,
+        amount: input.amount,
+        occurredOn: new Date(input.occurredOn),
+        description: input.description,
+        categoryId: input.categoryId,
+        contributionId: input.contributionId,
+        activityId: input.activityId,
+        createdById: actorId,
+      },
+    });
+    await tx.auditLog.create({
+      data: { groupId, actorId, action: 'movement.create', entity: 'Movement', entityId: movement.id, after: movement as unknown as Prisma.InputJsonValue },
+    });
+    return movement;
   }
 
   async voidMovement(groupId: string, actorId: string, movementId: string, reason: string) {

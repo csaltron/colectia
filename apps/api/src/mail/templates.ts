@@ -35,3 +35,42 @@ export function invitationEmail(to: string, link: string, groupName: string, sch
     }),
   };
 }
+
+/** Recordatorio de cuotas pendientes. Solo incluye la deuda de la familia destinataria. */
+export function reminderEmail(to: string, input: { familyName: string; groupName: string; lines: string[]; total: string; link: string }): MailMessage {
+  const list = input.lines.map((l) => `<li style="margin:0 0 4px">${escape(l)}</li>`).join('');
+  return {
+    to,
+    subject: `Cuotas pendientes de ${input.familyName} en ${input.groupName}`,
+    text: [
+      `Hola, ${input.familyName}. Tesorería de ${input.groupName} te recuerda que tienes pendiente:`,
+      ...input.lines.map((l) => `- ${l}`),
+      `Total: ${input.total}`,
+      '',
+      `Revisa el detalle o informa tu pago con el comprobante aquí: ${input.link}`,
+      'Si ya pagaste, informa el pago para que tesorería lo valide.',
+    ].join('\n'),
+    html: layout(
+      'Tienes cuotas pendientes',
+      `Tesorería de ${escape(input.groupName)} te recuerda lo pendiente de ${escape(input.familyName)}:</p><ul style="padding-left:20px;margin:0 0 12px">${list}</ul><p style="margin:0 0 24px"><strong>Total: ${escape(input.total)}</strong>. Si ya pagaste, informa el pago con tu comprobante para que tesorería lo valide.`,
+      { label: 'Ver e informar pago', href: input.link },
+    ),
+  };
+}
+
+/** Aviso al apoderado de que su pago informado fue aprobado o rechazado. */
+export function paymentReviewedEmail(
+  to: string,
+  input: { approved: boolean; concept: string; amount: string; groupName: string; reason?: string; link: string },
+): MailMessage {
+  const title = input.approved ? 'Tu pago fue aprobado' : 'Tu pago informado fue rechazado';
+  const detail = input.approved
+    ? `Tesorería de ${input.groupName} registró tu pago de ${input.amount} por ${input.concept}.`
+    : `Tesorería de ${input.groupName} rechazó tu pago informado de ${input.amount} por ${input.concept}. Motivo: ${input.reason ?? 'sin motivo'}.`;
+  return {
+    to,
+    subject: `${title} · ${input.groupName}`,
+    text: `${detail}\n\n${input.link}`,
+    html: layout(title, escape(detail), { label: 'Ver mis cuotas', href: input.link }),
+  };
+}
