@@ -6,6 +6,7 @@ import { AppShell } from '@/components/app-shell';
 import { groupLinks } from '@/components/nav';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api } from '@/lib/api';
+import { MovementDialog } from '../forms';
 
 interface Activity {
   id: string;
@@ -40,6 +41,9 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
   const [data, setData] = useState<{ a: Activity[]; g?: GroupItem } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Activity | null>(null);
+  const [moving, setMoving] = useState<{ kind: 'INCOME' | 'EXPENSE'; activityId: string } | null>(null);
+  const [balance, setBalance] = useState(0);
 
   const load = useCallback(() => {
     Promise.all([api<Activity[]>(`/groups/${groupId}/periods/${periodId}/activities`), api<GroupItem[]>('/me/groups')])
@@ -47,9 +51,13 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
       .catch((e: Error) => setError(e.message));
   }, [groupId, periodId]);
   useEffect(load, [load]);
+  useEffect(() => {
+    api<{ balance: number }>(`/groups/${groupId}/periods/${periodId}/summary`).then((x) => setBalance(x.balance)).catch(() => setBalance(0));
+  }, [groupId, periodId, data]);
 
   const period = data?.g?.periods.find((p) => p.id === periodId);
   const canManage = period?.status === 'OPEN' && can(data?.g?.roles ?? [], Permission.ACTIVITIES_MANAGE);
+  const canMove = period?.status === 'OPEN' && can(data?.g?.roles ?? [], Permission.MOVEMENTS_WRITE);
   const totals = data?.a.filter((x) => x.status !== 'CANCELLED').reduce((t, x) => ({ budget: t.budget + x.budget, spent: t.spent + x.spent }), { budget: 0, spent: 0 });
 
   async function setStatus(id: string, status: ActivityStatus) {
@@ -71,6 +79,11 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
         </p>
       )}
       {data?.a.length === 0 && <Notice>Aún no hay actividades. La directiva puede crearlas con su presupuesto; los egresos se asocian al registrarlos.</Notice>}
+      {data && data.a.length > 0 && (
+        <p className="text-label-sm font-normal text-on-surface-variant">
+          El presupuesto es lo que se planea gastar. Lo ejecutado son los egresos registrados con la actividad, y lo recaudado, los ingresos (rifas, aportes) asociados a ella.
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md">
         {data?.a.map((x) => {
           const over = x.remaining < 0;
@@ -95,16 +108,34 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
                 {over ? `Sobre presupuesto por ${formatClp(-x.remaining)}` : `Disponible ${formatClp(x.remaining)}`}
                 {x.income > 0 && ` · Recaudado para la actividad ${formatClp(x.income)}`}
               </p>
-              {canManage && x.status === 'PLANNED' && (
-                <div className="flex gap-1 pt-1">
-                  <button onClick={() => setStatus(x.id, 'DONE')} className={buttonGhost}>Marcar realizada</button>
-                  <button onClick={() => setStatus(x.id, 'CANCELLED')} className={`${buttonGhost} text-error!`}>Cancelar</button>
+              {(canMove || canManage) && x.status !== 'CANCELLED' && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {canMove && <button onClick={() => setMoving({ kind: 'EXPENSE', activityId: x.id })} className={buttonGhost}>+ Gasto</button>}
+                  {canMove && <button onClick={() => setMoving({ kind: 'INCOME', activityId: x.id })} className={buttonGhost}>+ Ingreso</button>}
+                  {canManage && x.status === 'PLANNED' && <button onClick={() => setEditing(x)} className={buttonGhost}>Editar presupuesto</button>}
+                  {canManage && x.status === 'PLANNED' && <button onClick={() => setStatus(x.id, 'DONE')} className={buttonGhost}>Marcar realizada</button>}
+                  {canManage && x.status === 'PLANNED' && <button onClick={() => setStatus(x.id, 'CANCELLED')} className={`${buttonGhost} text-error!`}>Cancelar</button>}
                 </div>
               )}
             </Card>
           );
         })}
       </div>
+      {editing && period && (
+        <EditActivity groupId={groupId} year={period.year} activity={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
+      )}
+      {moving && period && (
+        <MovementDialog
+          groupId={groupId}
+          periodId={periodId}
+          year={period.year}
+          balance={balance}
+          contributions={[]}
+          preset={moving}
+          onClose={() => setMoving(null)}
+          onSaved={() => { setMoving(null); load(); }}
+        />
+      )}
       {creating && period && (
         <CreateActivity groupId={groupId} periodId={periodId} year={period.year} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />
       )}
@@ -158,6 +189,58 @@ function CreateActivity({ groupId, periodId, year, onClose, onSaved }: { groupId
         <div className="flex justify-end gap-gutter-sm">
           <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
           <button disabled={busy} className={buttonPrimary}>{busy ? 'Creando…' : 'Crear actividad'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function EditActivity({ groupId, year, activity, onClose, onSaved }: { groupId: string; year: number; activity: Activity; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(activity.name);
+  const [description, setDescription] = useState(activity.description ?? '');
+  const [date, setDate] = useState(activity.date?.slice(0, 10) ?? '');
+  const [budget, setBudget] = useState(String(activity.budget));
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const b = parseClpInput(budget);
+      await api(`/groups/${groupId}/activities/${activity.id}`, {
+        method: 'POST',
+        body: JSON.stringify({ name, description: description || undefined, date: date || null, budget: Number.isNaN(b) ? 0 : b }),
+      });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Editar actividad" onClose={onClose}>
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        <Field label="Nombre">
+          <input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+        </Field>
+        <Field label="Descripción (opcional)">
+          <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputClass} />
+        </Field>
+        <div className="grid grid-cols-2 gap-gutter-md">
+          <Field label="Fecha (opcional)">
+            <input type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Presupuesto (CLP)" hint={`Ejecutado hasta ahora: ${formatClp(activity.spent)}`}>
+            <input inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} className={`${inputClass} tabular-nums`} />
+          </Field>
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy} className={buttonPrimary}>{busy ? 'Guardando…' : 'Guardar'}</button>
         </div>
       </form>
     </Dialog>

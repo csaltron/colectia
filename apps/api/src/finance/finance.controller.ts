@@ -7,6 +7,7 @@ import {
   ActivityStatus,
   createContributionPlanSchema,
   createMovementSchema,
+  updateActivitySchema,
   Permission,
   voidMovementSchema,
 } from '@colectia/domain';
@@ -93,6 +94,18 @@ export class FinanceController {
   async createActivity(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
     await this.access.require(user.id, groupId, Permission.ACTIVITIES_MANAGE);
     return this.finance.createActivity(groupId, user.id, parseBody(createActivitySchema, body));
+  }
+
+  @Post('activities/:activityId')
+  @HttpCode(200)
+  async updateActivity(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Param('activityId') activityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.require(user.id, groupId, Permission.ACTIVITIES_MANAGE);
+    return this.finance.updateActivity(groupId, user.id, activityId, parseBody(updateActivitySchema, body));
   }
 
   @Post('activities/:activityId/status')

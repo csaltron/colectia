@@ -99,6 +99,15 @@ export const createActivitySchema = z.object({
 });
 export type CreateActivityInput = z.infer<typeof createActivitySchema>;
 
+/** Editar una actividad planificada: nombre, descripción, fecha y presupuesto. */
+export const updateActivitySchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional(),
+  date: isoDate.nullable().optional(),
+  budget: z.number().int().min(0).max(100_000_000),
+});
+export type UpdateActivityInput = z.infer<typeof updateActivitySchema>;
+
 /**
  * Pago informado por un apoderado. Llega como multipart, así que el monto viene como texto.
  * No es dinero hasta que tesorería lo aprueba.

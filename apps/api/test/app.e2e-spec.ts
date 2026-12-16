@@ -253,6 +253,12 @@ describe('Colectia API (e2e)', () => {
       .send({ periodId: pid, type: 'EXPENSE', amount: 30_000, occurredOn: '2027-11-20', description: 'Reserva bus', categoryId: cat.id, activityId: act.body.id }).expect(201);
     const list = await http().get(`/groups/${gid}/periods/${pid}/activities`).set('Cookie', cookie).expect(200);
     expect(list.body[0]).toMatchObject({ name: 'Paseo fin de año', budget: 50_000, spent: 30_000, remaining: 20_000, executionRate: 60 });
+    // Editar presupuesto: se recalcula lo disponible; fecha fuera del año se rechaza.
+    await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: '2028-01-02', budget: 80_000 }).expect(422);
+    await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: null, budget: 80_000 }).expect(200);
+    const edited = await http().get(`/groups/${gid}/periods/${pid}/activities`).set('Cookie', cookie).expect(200);
+    expect(edited.body[0]).toMatchObject({ budget: 80_000, spent: 30_000, remaining: 50_000, date: null });
+    expect(await prisma.auditLog.count({ where: { groupId: gid, action: 'activity.update' } })).toBe(1);
     await http().post(`/groups/${gid}/activities/${act.body.id}/status`).set('Cookie', cookie).send({ status: 'DONE' }).expect(204);
   });
 

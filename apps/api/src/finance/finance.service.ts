@@ -14,6 +14,7 @@ import {
   type CreateActivityInput,
   type CreateContributionPlanInput,
   type CreateMovementInput,
+  type UpdateActivityInput,
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -220,6 +221,33 @@ export class FinanceService {
     });
     await this.prisma.auditLog.create({ data: { groupId, actorId, action: 'activity.create', entity: 'Activity', entityId: activity.id, after: input } });
     return activity;
+  }
+
+  /** Ajusta presupuesto y datos de una actividad. El dinero real entra y sale por movimientos asociados. */
+  async updateActivity(groupId: string, actorId: string, activityId: string, input: UpdateActivityInput) {
+    const activity = await this.prisma.activity.findFirst({ where: { id: activityId, period: { groupId } }, include: { period: true } });
+    if (!activity) throw new NotFoundException('Actividad no encontrada.');
+    assertPeriodOpen(activity.period.status === 'CLOSED');
+    if (input.date) assertDateInPeriod(input.date, activity.period.year);
+    const data = {
+      name: input.name,
+      description: input.description || null,
+      date: input.date ? new Date(input.date) : null,
+      budget: input.budget,
+    };
+    const updated = await this.prisma.activity.update({ where: { id: activityId }, data });
+    await this.prisma.auditLog.create({
+      data: {
+        groupId,
+        actorId,
+        action: 'activity.update',
+        entity: 'Activity',
+        entityId: activityId,
+        before: { name: activity.name, description: activity.description, date: activity.date?.toISOString().slice(0, 10) ?? null, budget: activity.budget },
+        after: { ...input },
+      },
+    });
+    return updated;
   }
 
   async setActivityStatus(groupId: string, actorId: string, activityId: string, status: 'PLANNED' | 'DONE' | 'CANCELLED') {

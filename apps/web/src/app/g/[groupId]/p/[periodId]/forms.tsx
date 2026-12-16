@@ -57,20 +57,22 @@ export function MovementDialog({
   year: number;
   balance: number;
   contributions: PayableContribution[];
-  preset?: { contributionId: string };
+  /** Pago de un aporte, o ingreso/egreso ya asociado a una actividad. */
+  preset?: { contributionId: string } | { kind: 'INCOME' | 'EXPENSE'; activityId: string };
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [activities, setActivities] = useState<{ id: string; name: string; status: string }[]>([]);
-  const [activityId, setActivityId] = useState('');
-  const [kind, setKind] = useState<'PAYMENT' | 'INCOME' | 'EXPENSE'>(preset ? 'PAYMENT' : 'PAYMENT');
-  const [contributionId, setContributionId] = useState(preset?.contributionId ?? '');
+  const [activityId, setActivityId] = useState(preset && 'activityId' in preset ? preset.activityId : '');
+  const [kind, setKind] = useState<'PAYMENT' | 'INCOME' | 'EXPENSE'>(preset && 'kind' in preset ? preset.kind : 'PAYMENT');
+  const presetContribution = preset && 'contributionId' in preset ? preset.contributionId : undefined;
+  const [contributionId, setContributionId] = useState(presetContribution ?? '');
   const [categoryId, setCategoryId] = useState('');
-  const presetPending = contributions.find((c) => c.id === preset?.contributionId)?.pending;
+  const presetPending = contributions.find((c) => c.id === presetContribution)?.pending;
   const [amount, setAmount] = useState(presetPending ? String(presetPending) : '');
   const [occurredOn, setOccurredOn] = useState(defaultDate(year));
-  const [description, setDescription] = useState(preset ? 'Transferencia' : '');
+  const [description, setDescription] = useState(presetContribution ? 'Transferencia' : '');
   const { busy, error, run } = useSubmit(onSaved);
 
   useEffect(() => {
