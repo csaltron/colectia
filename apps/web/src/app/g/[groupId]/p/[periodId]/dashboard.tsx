@@ -296,6 +296,7 @@ function Content({
         groupName={g?.name ?? 'el curso'}
         canWrite={canWrite}
         canCollect={canPlan || canWrite}
+        seesAll={can(g?.roles ?? [], Permission.CONTRIBUTIONS_READ_ALL)}
         canInform={canInform}
         informed={informed}
         onAction={onAction}
@@ -430,24 +431,50 @@ function Receipts({
   );
 }
 
-type StatusFilter = 'debt' | 'all' | 'paid' | 'other';
-const statusFilters: [StatusFilter, string][] = [
+type FamilyFilter = 'debt' | 'ok' | 'all';
+const familyFilters: [FamilyFilter, string][] = [
   ['debt', 'Con deuda'],
-  ['paid', 'Pagadas'],
-  ['other', 'Exentas o anuladas'],
+  ['ok', 'Al día'],
   ['all', 'Todas'],
 ];
 
-function matchesStatus(x: Contribution, f: StatusFilter) {
-  if (f === 'all') return true;
-  if (f === 'debt') return x.pending > 0;
-  if (f === 'paid') return x.status === 'PAID';
-  return x.status === 'EXEMPT' || x.status === 'VOID';
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const billable = (x: Contribution) => x.status !== 'EXEMPT' && x.status !== 'VOID';
+
+interface FamilyRow {
+  familyId: string;
+  name: string;
+  items: Contribution[];
+  paid: number;
+  /** Saldo de cuotas ya vencidas. */
+  overdue: number;
+  overdueCount: number;
+  /** Saldo de cuotas que aún no vencen. */
+  upcoming: number;
 }
 
-const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function summarizeFamilies(items: Contribution[], today: string): FamilyRow[] {
+  const map = new Map<string, FamilyRow>();
+  for (const x of items) {
+    const row = map.get(x.familyId) ?? { familyId: x.familyId, name: x.family.displayName, items: [], paid: 0, overdue: 0, overdueCount: 0, upcoming: 0 };
+    row.items.push(x);
+    if (billable(x)) {
+      row.paid += x.expectedAmount - x.pending;
+      if (x.pending > 0 && x.dueDate.slice(0, 10) < today) {
+        row.overdue += x.pending;
+        row.overdueCount += 1;
+      } else row.upcoming += x.pending;
+    }
+    map.set(x.familyId, row);
+  }
+  return [...map.values()].sort((a, b) => b.overdue - a.overdue || a.name.localeCompare(b.name, 'es'));
+}
 
-/** Aportes con filtro por estado, concepto y familia. Parte mostrando solo lo que tiene deuda. */
+/**
+ * Aportes agrupados por familia: una fila con lo pagado, la deuda vencida y las cuotas
+ * atrasadas, que se expande al detalle. Parte mostrando las familias con deuda.
+ * El apoderado (que solo ve su familia) ve directamente el detalle de sus cuotas.
+ */
 function Contributions({
   c,
   groupId,
@@ -455,6 +482,7 @@ function Contributions({
   groupName,
   canWrite,
   canCollect,
+  seesAll,
   canInform,
   informed,
   onAction,
@@ -465,31 +493,118 @@ function Contributions({
   groupName: string;
   canWrite: boolean;
   canCollect: boolean;
+  seesAll: boolean;
   canInform: boolean;
   informed: Set<string>;
   onAction: (d: DialogState) => void;
 }) {
-  const [status, setStatus] = useState<StatusFilter>('debt');
+  const today = todayInChile();
+  const [filter, setFilter] = useState<FamilyFilter>('debt');
   const [concept, setConcept] = useState('');
   const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const concepts = useMemo(() => [...new Set(c.map((x) => x.concept))], [c]);
+  const scoped = useMemo(() => (concept ? c.filter((x) => x.concept === concept) : c), [c, concept]);
+  const families = useMemo(() => summarizeFamilies(scoped, today), [scoped, today]);
+  const totals = useMemo(() => {
+    const collected = families.reduce((a, f) => a + f.paid, 0);
+    const overdue = families.reduce((a, f) => a + f.overdue, 0);
+    const upcoming = families.reduce((a, f) => a + f.upcoming, 0);
+    const upToDate = families.filter((f) => f.overdue === 0).length;
+    return { collected, overdue, upcoming, upToDate, count: families.length };
+  }, [families]);
   const rows = useMemo(() => {
     const q = fold(query.trim());
-    return c.filter((x) => matchesStatus(x, status) && (!concept || x.concept === concept) && (!q || fold(x.family.displayName).includes(q)));
-  }, [c, status, concept, query]);
-  const totalPending = rows.reduce((acc, x) => acc + x.pending, 0);
-  const debtors = new Set(c.filter((x) => x.pending > 0).map((x) => x.familyId)).size;
-  const showActions = canWrite || canInform || canCollect;
-  const cols = showActions ? 7 : 6;
+    return families.filter((f) => (filter === 'all' || (filter === 'debt' ? f.overdue > 0 : f.overdue === 0)) && (!q || fold(f.name).includes(q)));
+  }, [families, filter, query]);
+
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   /** Mensaje de cobro con todo lo vencido o por vencer de esa familia (no de otras). */
-  function whatsappFor(x: Contribution) {
-    const today = todayInChile();
-    const own = c.filter((y) => y.familyId === x.familyId).map((y) => ({ concept: y.concept, dueDate: y.dueDate, pending: y.pending }));
+  function whatsappFor(f: FamilyRow) {
+    const own = c.filter((y) => y.familyId === f.familyId).map((y) => ({ concept: y.concept, dueDate: y.dueDate, pending: y.pending }));
     const due = selectDueForReminder(own, today);
-    const items = due.length ? due : [{ concept: x.concept, dueDate: x.dueDate, pending: x.pending }];
+    const items = due.length ? due : own.filter((y) => y.pending > 0);
     const link = typeof window !== 'undefined' ? `${window.location.origin}/g/${groupId}/p/${periodId}` : undefined;
-    return whatsappUrl(whatsappReminderText({ familyName: x.family.displayName, groupName, items, link, today }));
+    return whatsappUrl(whatsappReminderText({ familyName: f.name, groupName, items, link, today }));
+  }
+
+  function itemActions(x: Contribution) {
+    if (x.pending <= 0) return null;
+    return (
+      <>
+        {canWrite && <button onClick={() => onAction({ kind: 'movement', contributionId: x.id })} className={buttonGhost}>Registrar pago</button>}
+        {canInform && !canWrite &&
+          (informed.has(x.id) ? (
+            <span className="text-label-sm font-normal text-on-surface-variant">Pago en revisión</span>
+          ) : (
+            <button onClick={() => onAction({ kind: 'inform', contribution: x })} className={buttonGhost}>Informar pago</button>
+          ))}
+      </>
+    );
+  }
+
+  const conceptSelect = concepts.length > 1 && (
+    <select aria-label="Filtrar por cuota o concepto" value={concept} onChange={(e) => setConcept(e.target.value)} className={`${inputClass} md:w-60`}>
+      <option value="">Todas las cuotas</option>
+      {concepts.map((k) => (
+        <option key={k} value={k}>{k}</option>
+      ))}
+    </select>
+  );
+
+  // Apoderado: detalle de las cuotas de su familia.
+  if (!seesAll) {
+    const items = scoped;
+    return (
+      <Card className="p-0! overflow-hidden">
+        <header className="px-gutter-lg pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
+          <div>
+            <h2 className="font-headline font-semibold text-title-md text-on-surface">Mis cuotas</h2>
+            <p className="text-body-md text-on-surface-variant">
+              {totals.overdue > 0 ? `Tienes ${formatClp(totals.overdue)} vencido. ` : 'Estás al día. '}
+              {totals.upcoming > 0 ? `Por vencer: ${formatClp(totals.upcoming)}.` : ''}
+            </p>
+          </div>
+          {conceptSelect}
+        </header>
+        <div className="relative overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-surface-container-low border-y border-outline-variant/60">
+              <tr>
+                <th className={th}>Concepto</th>
+                <th className={th}>Vence</th>
+                <th className={`${th} text-right`}>Monto</th>
+                <th className={`${th} text-right`}>Por pagar</th>
+                <th className={th}>Estado</th>
+                <th className={th}><span className="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr><td colSpan={6} className={`${td} text-on-surface-variant`}>Aún no hay cuotas en este período.</td></tr>
+              )}
+              {items.map((x) => (
+                <tr key={x.id} className="border-b border-outline-variant/40 last:border-0">
+                  <td className={`${td} text-on-surface`}>{x.concept}</td>
+                  <td className={`${td} text-on-surface-variant`}>{shortDate(x.dueDate)}</td>
+                  <td className={`${td} text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
+                  <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
+                  <td className={td}><StatusChip status={x.status} /></td>
+                  <td className={`${td} text-right whitespace-nowrap`}>{itemActions(x)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
   }
 
   return (
@@ -497,37 +612,42 @@ function Contributions({
       <header className="px-gutter-lg pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
         <div>
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Aportes y cuotas</h2>
-          <p className="text-body-md text-on-surface-variant">
-            Compromisos de pago. No cuentan en el saldo hasta que se pagan.
-            {canCollect && debtors > 0 ? ` ${debtors} familia(s) con deuda.` : ''}
-          </p>
+          <p className="text-body-md text-on-surface-variant">Compromisos de pago por familia. No cuentan en el saldo hasta que se pagan. La deuda considera solo cuotas vencidas.</p>
         </div>
         {c.length > 0 && (
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
+              <dt className="text-label-sm text-on-surface-variant">Recaudado</dt>
+              <dd className="font-headline font-semibold text-headline-md text-secondary tabular-nums">{formatClp(totals.collected)}</dd>
+            </div>
+            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
+              <dt className="text-label-sm text-on-surface-variant">Deuda vencida</dt>
+              <dd className={`font-headline font-semibold text-headline-md tabular-nums ${totals.overdue > 0 ? 'text-warning' : 'text-on-surface'}`}>{formatClp(totals.overdue)}</dd>
+              {totals.upcoming > 0 && <span className="text-label-sm font-normal text-on-surface-variant tabular-nums">Por vencer {formatClp(totals.upcoming)}</span>}
+            </div>
+            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
+              <dt className="text-label-sm text-on-surface-variant">Familias al día</dt>
+              <dd className="font-headline font-semibold text-headline-md text-on-surface tabular-nums">{totals.upToDate} de {totals.count}</dd>
+            </div>
+          </dl>
+        )}
+        {c.length > 0 && (
           <div className="flex flex-col md:flex-row md:items-center gap-gutter-sm">
-            <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
-              {statusFilters.map(([k, label]) => (
+            <div role="group" aria-label="Filtrar familias" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
+              {familyFilters.map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
-                  aria-pressed={status === k}
-                  onClick={() => setStatus(k)}
-                  className={`px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${status === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
+                  aria-pressed={filter === k}
+                  onClick={() => setFilter(k)}
+                  className={`px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${filter === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            {concepts.length > 1 && (
-              <select aria-label="Filtrar por concepto" value={concept} onChange={(e) => setConcept(e.target.value)} className={`${inputClass} md:w-56`}>
-                <option value="">Todos los conceptos</option>
-                {concepts.map((k) => (
-                  <option key={k} value={k}>{k}</option>
-                ))}
-              </select>
-            )}
-            {canCollect && (
-              <input type="search" aria-label="Buscar familia" placeholder="Buscar familia" value={query} onChange={(e) => setQuery(e.target.value)} className={`${inputClass} md:w-56`} />
-            )}
+            {conceptSelect}
+            <input type="search" aria-label="Buscar familia" placeholder="Buscar familia" value={query} onChange={(e) => setQuery(e.target.value)} className={`${inputClass} md:w-56`} />
           </div>
         )}
       </header>
@@ -536,59 +656,92 @@ function Contributions({
           <thead className="bg-surface-container-low border-y border-outline-variant/60">
             <tr>
               <th className={th}>Familia</th>
-              <th className={th}>Concepto</th>
-              <th className={th}>Vence</th>
-              <th className={`${th} text-right`}>Monto</th>
-              <th className={`${th} text-right`}>Por pagar</th>
+              <th className={`${th} text-right`}>Pagado</th>
+              <th className={`${th} text-right`}>Deuda vencida</th>
+              <th className={`${th} text-right`}>Atrasadas</th>
               <th className={th}>Estado</th>
-              {showActions && <th className={th}><span className="sr-only">Acciones</span></th>}
+              <th className={th}><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
             {c.length === 0 && (
-              <tr><td colSpan={cols} className={`${td} text-on-surface-variant`}>Aún no hay aportes en este período.</td></tr>
+              <tr><td colSpan={6} className={`${td} text-on-surface-variant`}>Aún no hay aportes en este período.</td></tr>
             )}
             {c.length > 0 && rows.length === 0 && (
-              <tr><td colSpan={cols} className={`${td} text-on-surface-variant`}>{status === 'debt' && !concept && !query ? 'No hay cuotas con deuda.' : 'Ningún aporte coincide con el filtro.'}</td></tr>
+              <tr><td colSpan={6} className={`${td} text-on-surface-variant`}>{filter === 'debt' && !query ? 'Ninguna familia tiene cuotas vencidas.' : 'Ninguna familia coincide con el filtro.'}</td></tr>
             )}
-            {rows.map((x) => (
-              <tr key={x.id} className="border-b border-outline-variant/40 last:border-0 hover:bg-surface-container-low/60">
-                <td className={`${td} text-on-surface`}>{x.family.displayName}</td>
-                <td className={`${td} text-on-surface`}>{x.concept}</td>
-                <td className={`${td} text-on-surface-variant`}>{shortDate(x.dueDate)}</td>
-                <td className={`${td} text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
-                <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
-                <td className={td}><StatusChip status={x.status} /></td>
-                {showActions && (
-                  <td className={`${td} text-right whitespace-nowrap`}>
-                    {x.pending > 0 && canWrite && (
-                      <button onClick={() => onAction({ kind: 'movement', contributionId: x.id })} className={buttonGhost}>Registrar pago</button>
-                    )}
-                    {x.pending > 0 && canCollect && (
-                      <a href={whatsappFor(x)} target="_blank" rel="noreferrer" className={buttonGhost} title="Abre WhatsApp con el mensaje de cobro; tú eliges el contacto">WhatsApp</a>
-                    )}
-                    {x.pending > 0 && canInform && !canWrite &&
-                      (informed.has(x.id) ? (
-                        <span className="text-label-sm font-normal text-on-surface-variant">Pago en revisión</span>
-                      ) : (
-                        <button onClick={() => onAction({ kind: 'inform', contribution: x })} className={buttonGhost}>Informar pago</button>
-                      ))}
-                  </td>
-                )}
-              </tr>
-            ))}
+            {rows.map((f) => {
+              const open = expanded.has(f.familyId);
+              return (
+                <FamilyRows key={f.familyId} f={f} open={open} onToggle={() => toggle(f.familyId)} whatsapp={canCollect && f.overdue + f.upcoming > 0 ? whatsappFor(f) : undefined} itemActions={itemActions} />
+              );
+            })}
           </tbody>
-          {rows.length > 0 && rows.length < c.length && (
+          {rows.length > 0 && rows.length < families.length && (
             <tfoot className="border-t border-outline-variant/60 bg-surface-container-low">
               <tr>
-                <td colSpan={4} className={`${td} text-label-sm text-on-surface-variant`}>Mostrando {rows.length} de {c.length}</td>
-                <td className={`${td} text-right tabular-nums text-label-sm`}>{formatClp(totalPending)}</td>
-                <td colSpan={cols - 5} />
+                <td colSpan={6} className={`${td} text-label-sm text-on-surface-variant`}>Mostrando {rows.length} de {families.length} familias</td>
               </tr>
             </tfoot>
           )}
         </table>
       </div>
     </Card>
+  );
+}
+
+function FamilyRows({
+  f,
+  open,
+  onToggle,
+  whatsapp,
+  itemActions,
+}: {
+  f: FamilyRow;
+  open: boolean;
+  onToggle: () => void;
+  whatsapp?: string;
+  itemActions: (x: Contribution) => React.ReactNode;
+}) {
+  const late = f.overdue > 0;
+  return (
+    <>
+      <tr className={`border-b border-outline-variant/40 hover:bg-surface-container-low/60 ${open ? 'bg-surface-container-low/60' : ''}`}>
+        <td className={td}>
+          <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 text-on-surface text-left">
+            <span aria-hidden className={`inline-block text-on-surface-variant transition-transform duration-[120ms] ${open ? 'rotate-90' : ''}`}>›</span>
+            {f.name}
+            <span className="text-label-sm font-normal text-on-surface-variant">({f.items.length} cuota{f.items.length === 1 ? '' : 's'})</span>
+          </button>
+        </td>
+        <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(f.paid)}</td>
+        <td className={`${td} text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(f.overdue)}</td>
+        <td className={`${td} text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{f.overdueCount}</td>
+        <td className={td}>
+          <span className={`inline-block px-2.5 py-0.5 rounded-full text-label-sm whitespace-nowrap ${late ? 'bg-warning-container text-on-warning-container' : 'bg-secondary-container text-on-secondary-container'}`}>
+            {late ? 'Con deuda' : 'Al día'}
+          </span>
+        </td>
+        <td className={`${td} text-right whitespace-nowrap`}>
+          {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className={buttonGhost} title="Abre WhatsApp con el mensaje de cobro; tú eliges el contacto">WhatsApp</a>}
+          <button type="button" onClick={onToggle} className={buttonGhost}>{open ? 'Ocultar' : 'Ver cuotas'}</button>
+        </td>
+      </tr>
+      {open &&
+        f.items.map((x) => (
+          <tr key={x.id} className="border-b border-outline-variant/40 bg-surface-container-low/30 text-body-md">
+            <td className={`${td} pl-10 text-on-surface`}>
+              {x.concept}
+              <span className="block text-label-sm font-normal text-on-surface-variant">Vence {shortDate(x.dueDate)} · {formatClp(x.expectedAmount)}</span>
+            </td>
+            <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
+            <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`} colSpan={2}>
+              {x.pending > 0 ? `Por pagar ${formatClp(x.pending)}` : '—'}
+            </td>
+            <td className={td}><StatusChip status={x.status} /></td>
+            <td className={`${td} text-right whitespace-nowrap`}>{itemActions(x)}</td>
+          </tr>
+        ))}
+    </>
   );
 }
