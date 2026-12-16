@@ -44,3 +44,11 @@ pnpm --filter api test:e2e            # flujo completo contra PostgreSQL (DATABA
 ## Producción
 
 Ver [deploy/README.md](deploy/README.md): Cloud Run, Cloud SQL, bucket de comprobantes y correo SMTP. CI en `.github/workflows/ci.yml`.
+
+## Después de cada `git pull`
+
+```bash
+pnpm install          # dependencias nuevas, dominio y cliente Prisma
+pnpm db:migrate       # solo si cambió apps/api/prisma/schema.prisma
+rm -rf apps/web/.next # si la web queda en blanco o con estilos viejos
+```
