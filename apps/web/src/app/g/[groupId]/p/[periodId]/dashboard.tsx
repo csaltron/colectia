@@ -630,23 +630,6 @@ function Contributions({
           <p className="text-body-md text-on-surface-variant">Compromisos de pago por familia. No cuentan en el saldo hasta que se pagan. La deuda considera solo cuotas vencidas.</p>
         </div>
         {c.length > 0 && (
-          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
-            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
-              <dt className="text-label-sm text-on-surface-variant">Recaudado</dt>
-              <dd className="font-headline font-semibold text-headline-md text-secondary tabular-nums">{formatClp(totals.collected)}</dd>
-            </div>
-            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
-              <dt className="text-label-sm text-on-surface-variant">Deuda vencida</dt>
-              <dd className={`font-headline font-semibold text-headline-md tabular-nums ${totals.overdue > 0 ? 'text-warning' : 'text-on-surface'}`}>{formatClp(totals.overdue)}</dd>
-              {totals.upcoming > 0 && <span className="text-label-sm font-normal text-on-surface-variant tabular-nums">Por vencer {formatClp(totals.upcoming)}</span>}
-            </div>
-            <div className="rounded-md bg-surface-container-low px-gutter-md py-2.5">
-              <dt className="text-label-sm text-on-surface-variant">Familias al día</dt>
-              <dd className="font-headline font-semibold text-headline-md text-on-surface tabular-nums">{totals.upToDate} de {totals.count}</dd>
-            </div>
-          </dl>
-        )}
-        {c.length > 0 && (
           <div className="flex flex-col md:flex-row md:items-center gap-gutter-sm">
             <div role="group" aria-label="Filtrar familias" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
               {familyFilters.map(([k, label]) => (
