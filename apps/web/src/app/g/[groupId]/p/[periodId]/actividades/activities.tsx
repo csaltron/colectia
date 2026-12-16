@@ -8,6 +8,14 @@ import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, input
 import { api } from '@/lib/api';
 import { MovementDialog } from '../forms';
 
+interface ActivityMovement {
+  id: string;
+  type: 'INCOME' | 'EXPENSE';
+  amount: number;
+  status: 'CONFIRMED' | 'VOIDED';
+  occurredOn: string;
+  description: string;
+}
 interface Activity {
   id: string;
   name: string;
@@ -19,6 +27,7 @@ interface Activity {
   income: number;
   remaining: number;
   executionRate: number;
+  movements: ActivityMovement[];
 }
 interface GroupItem {
   id: string;
@@ -37,6 +46,24 @@ const statusStyle: Record<ActivityStatus, string> = {
   CANCELLED: 'bg-surface-container text-on-surface-variant',
 };
 
+type Tab = 'active' | ActivityStatus;
+const tabs: [Tab, string][] = [
+  ['active', 'Activas'],
+  ['PLANNED', 'Planificadas'],
+  ['DONE', 'Realizadas'],
+  ['CANCELLED', 'Canceladas'],
+];
+
+function Stat({ label, value, tone = 'text-on-surface', hint }: { label: string; value: string; tone?: string; hint?: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 min-w-0">
+      <span className="text-label-sm text-on-surface-variant">{label}</span>
+      <span className={`font-headline font-semibold text-title-md tabular-nums ${tone}`}>{value}</span>
+      {hint && <span className="text-label-sm font-normal text-on-surface-variant tabular-nums">{hint}</span>}
+    </div>
+  );
+}
+
 export function Activities({ groupId, periodId }: { groupId: string; periodId: string }) {
   const [data, setData] = useState<{ a: Activity[]; g?: GroupItem } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,25 +71,41 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
   const [editing, setEditing] = useState<Activity | null>(null);
   const [moving, setMoving] = useState<{ kind: 'INCOME' | 'EXPENSE'; activityId: string } | null>(null);
   const [balance, setBalance] = useState(0);
+  const [tab, setTab] = useState<Tab>('active');
 
   const load = useCallback(() => {
-    Promise.all([api<Activity[]>(`/groups/${groupId}/periods/${periodId}/activities`), api<GroupItem[]>('/me/groups')])
-      .then(([a, gs]) => setData({ a, g: gs.find((g) => g.id === groupId) }))
+    Promise.all([
+      api<Activity[]>(`/groups/${groupId}/periods/${periodId}/activities`),
+      api<GroupItem[]>('/me/groups'),
+      api<{ balance: number }>(`/groups/${groupId}/periods/${periodId}/summary`).catch(() => ({ balance: 0 })),
+    ])
+      .then(([a, gs, sum]) => {
+        setData({ a, g: gs.find((g) => g.id === groupId) });
+        setBalance(sum.balance);
+      })
       .catch((e: Error) => setError(e.message));
   }, [groupId, periodId]);
   useEffect(load, [load]);
-  useEffect(() => {
-    api<{ balance: number }>(`/groups/${groupId}/periods/${periodId}/summary`).then((x) => setBalance(x.balance)).catch(() => setBalance(0));
-  }, [groupId, periodId, data]);
 
   const period = data?.g?.periods.find((p) => p.id === periodId);
-  const canManage = period?.status === 'OPEN' && can(data?.g?.roles ?? [], Permission.ACTIVITIES_MANAGE);
-  const canMove = period?.status === 'OPEN' && can(data?.g?.roles ?? [], Permission.MOVEMENTS_WRITE);
-  const totals = data?.a.filter((x) => x.status !== 'CANCELLED').reduce((t, x) => ({ budget: t.budget + x.budget, spent: t.spent + x.spent }), { budget: 0, spent: 0 });
+  const open = period?.status === 'OPEN';
+  const canManage = open && can(data?.g?.roles ?? [], Permission.ACTIVITIES_MANAGE);
+  const canMove = open && can(data?.g?.roles ?? [], Permission.MOVEMENTS_WRITE);
 
-  async function setStatus(id: string, status: ActivityStatus) {
-    await api(`/groups/${groupId}/activities/${id}/status`, { method: 'POST', body: JSON.stringify({ status }) });
-    load();
+  const active = data?.a.filter((x) => x.status !== 'CANCELLED') ?? [];
+  const totals = active.reduce((t, x) => ({ budget: t.budget + x.budget, spent: t.spent + x.spent, income: t.income + x.income }), { budget: 0, spent: 0, income: 0 });
+  const rate = totals.budget ? Math.round((totals.spent / totals.budget) * 1000) / 10 : 0;
+  const visible = (data?.a ?? []).filter((x) => (tab === 'active' ? x.status !== 'CANCELLED' : x.status === tab));
+  const count = (t: Tab) => (data?.a ?? []).filter((x) => (t === 'active' ? x.status !== 'CANCELLED' : x.status === t)).length;
+
+  async function setStatus(x: Activity, status: ActivityStatus) {
+    if (status === 'CANCELLED' && !window.confirm(`¿Cancelar "${x.name}"? Sus movimientos se conservan.`)) return;
+    try {
+      await api(`/groups/${groupId}/activities/${x.id}/status`, { method: 'POST', body: JSON.stringify({ status }) });
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
   return (
@@ -73,54 +116,75 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
     >
       {error && <Notice tone="error">{error}</Notice>}
       {!data && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
-      {totals && (
-        <p className="text-body-md text-on-surface-variant tabular-nums">
-          Presupuesto total {formatClp(totals.budget)} · Ejecutado {formatClp(totals.spent)}
-        </p>
-      )}
-      {data?.a.length === 0 && <Notice>Aún no hay actividades. La directiva puede crearlas con su presupuesto; los egresos se asocian al registrarlos.</Notice>}
+
       {data && data.a.length > 0 && (
-        <p className="text-label-sm font-normal text-on-surface-variant">
-          El presupuesto es lo que se planea gastar. Lo ejecutado son los egresos registrados con la actividad, y lo recaudado, los ingresos (rifas, aportes) asociados a ella.
-        </p>
+        <section aria-label="Resumen de actividades" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <Card className="flex flex-col gap-1">
+            <h2 className="text-label-lg text-on-surface-variant">Presupuesto</h2>
+            <p className="font-headline font-semibold text-headline-md text-on-surface tabular-nums">{formatClp(totals.budget)}</p>
+            <p className="text-label-sm font-normal text-on-surface-variant">{active.length} actividad(es) activas</p>
+          </Card>
+          <Card className="flex flex-col gap-1">
+            <h2 className="text-label-lg text-on-surface-variant">Gastado</h2>
+            <p className="font-headline font-semibold text-headline-md text-error tabular-nums">{formatClp(totals.spent)}</p>
+            <p className="text-label-sm font-normal text-on-surface-variant tabular-nums">{rate.toLocaleString('es-CL')}% del presupuesto</p>
+          </Card>
+          <Card className="flex flex-col gap-1">
+            <h2 className="text-label-lg text-on-surface-variant">Recaudado</h2>
+            <p className="font-headline font-semibold text-headline-md text-secondary tabular-nums">{formatClp(totals.income)}</p>
+            <p className="text-label-sm font-normal text-on-surface-variant">Rifas, ventas y aportes de actividades</p>
+          </Card>
+          <Card className="flex flex-col gap-1">
+            <h2 className="text-label-lg text-on-surface-variant">Resultado</h2>
+            <p className={`font-headline font-semibold text-headline-md tabular-nums ${totals.income - totals.spent < 0 ? 'text-error' : 'text-on-surface'}`}>
+              {formatClp(totals.income - totals.spent)}
+            </p>
+            <p className="text-label-sm font-normal text-on-surface-variant">Recaudado menos gastado</p>
+          </Card>
+        </section>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter-md">
-        {data?.a.map((x) => {
-          const over = x.remaining < 0;
-          return (
-            <Card key={x.id} className="flex flex-col gap-gutter-sm">
-              <header className="flex items-start justify-between gap-gutter-sm">
-                <div>
-                  <h2 className="font-headline font-semibold text-title-md text-on-surface">{x.name}</h2>
-                  {x.date && <p className="text-label-sm font-normal text-on-surface-variant">{shortDate(x.date)}</p>}
-                </div>
-                <span className={`px-2.5 py-0.5 rounded-full text-label-sm whitespace-nowrap ${statusStyle[x.status]}`}>{ActivityStatusLabel[x.status]}</span>
-              </header>
-              {x.description && <p className="text-body-md text-on-surface-variant">{x.description}</p>}
-              <div className="flex items-center justify-between text-body-md tabular-nums">
-                <span className="text-on-surface">{formatClp(x.spent)} de {formatClp(x.budget)}</span>
-                <span className={over ? 'text-error' : 'text-secondary'}>{x.executionRate.toLocaleString('es-CL')}%</span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden" role="progressbar" aria-valuenow={x.executionRate} aria-valuemin={0} aria-valuemax={100}>
-                <div className={`h-full rounded-full ${over ? 'bg-error' : 'bg-secondary'}`} style={{ width: `${Math.min(x.executionRate, 100)}%` }} />
-              </div>
-              <p className={`text-label-sm ${over ? 'text-error' : 'text-on-surface-variant font-normal'} tabular-nums`}>
-                {over ? `Sobre presupuesto por ${formatClp(-x.remaining)}` : `Disponible ${formatClp(x.remaining)}`}
-                {x.income > 0 && ` · Recaudado para la actividad ${formatClp(x.income)}`}
-              </p>
-              {(canMove || canManage) && x.status !== 'CANCELLED' && (
-                <div className="flex flex-wrap gap-1 pt-1">
-                  {canMove && <button onClick={() => setMoving({ kind: 'EXPENSE', activityId: x.id })} className={buttonGhost}>+ Gasto</button>}
-                  {canMove && <button onClick={() => setMoving({ kind: 'INCOME', activityId: x.id })} className={buttonGhost}>+ Ingreso</button>}
-                  {canManage && x.status === 'PLANNED' && <button onClick={() => setEditing(x)} className={buttonGhost}>Editar presupuesto</button>}
-                  {canManage && x.status === 'PLANNED' && <button onClick={() => setStatus(x.id, 'DONE')} className={buttonGhost}>Marcar realizada</button>}
-                  {canManage && x.status === 'PLANNED' && <button onClick={() => setStatus(x.id, 'CANCELLED')} className={`${buttonGhost} text-error!`}>Cancelar</button>}
-                </div>
-              )}
-            </Card>
-          );
-        })}
+
+      {data && data.a.length > 0 && (
+        <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
+          {tabs.map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tab === k}
+              onClick={() => setTab(k)}
+              className={`px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${tab === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
+            >
+              {label} <span className="tabular-nums opacity-80">({count(k)})</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {data?.a.length === 0 && (
+        <Card className="flex flex-col items-start gap-gutter-sm">
+          <h2 className="font-headline font-semibold text-title-md text-on-surface">Aún no hay actividades</h2>
+          <p className="text-body-md text-on-surface-variant">
+            Crea una actividad con su presupuesto (paseo, día del alumno, regalo de fin de año). Después registra sus gastos e ingresos desde la misma actividad y quedarán también en el resumen financiero.
+          </p>
+          {canManage && <button onClick={() => setCreating(true)} className={buttonPrimary}>+ Nueva actividad</button>}
+        </Card>
+      )}
+      {data && data.a.length > 0 && visible.length === 0 && <p className="text-body-md text-on-surface-variant">No hay actividades en este estado.</p>}
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-start">
+        {visible.map((x) => (
+          <ActivityCard
+            key={x.id}
+            x={x}
+            canMove={canMove && x.status !== 'CANCELLED'}
+            canManage={canManage && x.status === 'PLANNED'}
+            onMove={(kind) => setMoving({ kind, activityId: x.id })}
+            onEdit={() => setEditing(x)}
+            onStatus={(st) => setStatus(x, st)}
+          />
+        ))}
       </div>
+
       {editing && period && (
         <EditActivity groupId={groupId} year={period.year} activity={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
@@ -140,6 +204,106 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
         <CreateActivity groupId={groupId} periodId={periodId} year={period.year} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />
       )}
     </AppShell>
+  );
+}
+
+function ActivityCard({
+  x,
+  canMove,
+  canManage,
+  onMove,
+  onEdit,
+  onStatus,
+}: {
+  x: Activity;
+  canMove: boolean;
+  canManage: boolean;
+  onMove: (kind: 'INCOME' | 'EXPENSE') => void;
+  onEdit: () => void;
+  onStatus: (s: ActivityStatus) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const over = x.remaining < 0;
+  const net = x.income - x.spent;
+  const list = showAll ? x.movements : x.movements.slice(0, 3);
+  return (
+    <Card className="flex flex-col gap-gutter-md">
+      <header className="flex items-start justify-between gap-gutter-sm">
+        <div className="min-w-0">
+          <h2 className="font-headline font-semibold text-title-md text-on-surface">{x.name}</h2>
+          <p className="text-label-sm font-normal text-on-surface-variant">
+            {x.date ? shortDate(x.date) : 'Sin fecha'}
+            {x.description ? ` · ${x.description}` : ''}
+          </p>
+        </div>
+        <span className={`px-2.5 py-0.5 rounded-full text-label-sm whitespace-nowrap ${statusStyle[x.status]}`}>{ActivityStatusLabel[x.status]}</span>
+      </header>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md">
+        <Stat label="Presupuesto" value={formatClp(x.budget)} />
+        <Stat label="Gastado" value={formatClp(x.spent)} tone="text-error" />
+        <Stat label="Recaudado" value={formatClp(x.income)} tone="text-secondary" />
+        <Stat label="Resultado" value={formatClp(net)} tone={net < 0 ? 'text-error' : 'text-on-surface'} />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="w-full h-2 rounded-full bg-surface-container overflow-hidden" role="progressbar" aria-label="Gasto sobre presupuesto" aria-valuenow={x.executionRate} aria-valuemin={0} aria-valuemax={100}>
+          <div className={`h-full rounded-full ${over ? 'bg-error' : 'bg-secondary'}`} style={{ width: `${Math.min(x.executionRate, 100)}%` }} />
+        </div>
+        <p className={`text-label-sm tabular-nums ${over ? 'text-error' : 'font-normal text-on-surface-variant'}`}>
+          {x.budget === 0
+            ? 'Sin presupuesto definido'
+            : over
+              ? `Sobre presupuesto por ${formatClp(-x.remaining)} (${x.executionRate.toLocaleString('es-CL')}%)`
+              : `${x.executionRate.toLocaleString('es-CL')}% del presupuesto usado · quedan ${formatClp(x.remaining)} por gastar`}
+        </p>
+      </div>
+
+      <div className="flex flex-col">
+        <h3 className="text-label-lg text-on-surface mb-1">Movimientos</h3>
+        {x.movements.length === 0 ? (
+          <p className="text-body-md text-on-surface-variant">Sin movimientos todavía.{canMove ? ' Usa “+ Gasto” o “+ Ingreso”.' : ''}</p>
+        ) : (
+          <ul className="divide-y divide-outline-variant/40 border-y border-outline-variant/40">
+            {list.map((mv) => {
+              const voided = mv.status === 'VOIDED';
+              return (
+                <li key={mv.id} className="py-2 flex items-center justify-between gap-gutter-sm text-body-md">
+                  <span className={`min-w-0 truncate ${voided ? 'line-through text-on-surface-variant' : 'text-on-surface'}`}>
+                    <span className="text-on-surface-variant tabular-nums mr-2">{shortDate(mv.occurredOn)}</span>
+                    {mv.description}
+                  </span>
+                  <span className={`tabular-nums whitespace-nowrap ${voided ? 'line-through text-on-surface-variant' : mv.type === 'INCOME' ? 'text-secondary' : 'text-error'}`}>
+                    {mv.type === 'INCOME' ? '+' : '−'}{formatClp(mv.amount)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {x.movements.length > 3 && (
+          <button type="button" onClick={() => setShowAll((v) => !v)} className={`${buttonGhost} self-start mt-1`}>
+            {showAll ? 'Ver menos' : `Ver los ${x.movements.length} movimientos`}
+          </button>
+        )}
+      </div>
+
+      {(canMove || canManage) && (
+        <footer className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant/40">
+          <div className="flex flex-wrap gap-gutter-sm">
+            {canMove && <button onClick={() => onMove('EXPENSE')} className={buttonSecondary}>+ Gasto</button>}
+            {canMove && <button onClick={() => onMove('INCOME')} className={buttonSecondary}>+ Ingreso</button>}
+          </div>
+          {canManage && (
+            <div className="flex flex-wrap gap-1">
+              <button onClick={onEdit} className={buttonGhost}>Editar</button>
+              <button onClick={() => onStatus('DONE')} className={buttonGhost}>Marcar realizada</button>
+              <button onClick={() => onStatus('CANCELLED')} className={`${buttonGhost} text-error!`}>Cancelar</button>
+            </div>
+          )}
+        </footer>
+      )}
+    </Card>
   );
 }
 

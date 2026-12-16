@@ -69,7 +69,12 @@ export class FinanceService {
     return this.prisma.movement.findMany({
       where: { periodId },
       orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
-      include: { category: { select: { name: true } }, receipts: { select: { id: true, fileName: true } }, paymentReport: { select: { id: true } } },
+      include: {
+        category: { select: { name: true } },
+        activity: { select: { id: true, name: true } },
+        receipts: { select: { id: true, fileName: true } },
+        paymentReport: { select: { id: true } },
+      },
     });
   }
 
@@ -200,9 +205,14 @@ export class FinanceService {
     const rows = await this.prisma.activity.findMany({
       where: { periodId },
       orderBy: [{ date: 'asc' }, { name: 'asc' }],
-      include: { movements: { select: { type: true, amount: true, status: true } } },
+      include: {
+        movements: {
+          select: { id: true, type: true, amount: true, status: true, occurredOn: true, description: true },
+          orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
+        },
+      },
     });
-    return rows.map(({ movements, ...a }) => ({ ...a, ...summarizeActivityBudget(a.budget, movements) }));
+    return rows.map(({ movements, ...a }) => ({ ...a, ...summarizeActivityBudget(a.budget, movements), movements }));
   }
 
   async createActivity(groupId: string, actorId: string, input: CreateActivityInput) {

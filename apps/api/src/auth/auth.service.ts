@@ -61,6 +61,11 @@ export class AuthService {
     return { sessionToken, expiresAt };
   }
 
+  async endSession(sessionToken: string | undefined): Promise<void> {
+    if (!sessionToken) return;
+    await this.prisma.session.deleteMany({ where: { tokenHash: hashToken(sessionToken) } });
+  }
+
   async userFromSession(sessionToken: string | undefined) {
     if (!sessionToken) return null;
     const session = await this.prisma.session.findUnique({

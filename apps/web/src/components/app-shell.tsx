@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { LogoMark } from './ui';
+import { UserMenu } from './user-menu';
 
 export interface ShellContext {
   groupName?: string;
@@ -96,7 +97,10 @@ export function AppShell({
             <div className="lg:hidden"><LogoMark size="sm" /></div>
             <h1 className="font-headline font-semibold text-headline-md text-on-surface">{title}</h1>
           </div>
-          {actions && <div className="flex flex-wrap items-center gap-gutter-sm">{actions}</div>}
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            {actions}
+            <UserMenu />
+          </div>
         </header>
         <main className="p-gutter-lg pb-28 lg:pb-gutter-lg max-w-[1280px] w-full mx-auto flex flex-col gap-gutter-lg">{children}</main>
       </div>

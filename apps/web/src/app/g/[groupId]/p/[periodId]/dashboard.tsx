@@ -49,6 +49,7 @@ interface Movement {
   status: 'CONFIRMED' | 'VOIDED';
   voidReason: string | null;
   category: { name: string } | null;
+  activity: { id: string; name: string } | null;
   receipts: { id: string; fileName: string }[];
   paymentReport: { id: string } | null;
 }
@@ -335,6 +336,15 @@ function Content({
                     <td className={`${td} text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
                     <td className={`${td} text-on-surface`}>
                       <span className={voided ? 'line-through text-on-surface-variant' : ''}>{x.description}</span>
+                      {x.activity && (
+                        <a
+                          href={`/g/${groupId}/p/${periodId}/actividades`}
+                          className="ml-2 inline-block px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container text-label-sm hover:opacity-90"
+                          title="Movimiento asociado a una actividad"
+                        >
+                          {x.activity.name}
+                        </a>
+                      )}
                       {voided && (
                         <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-label-sm">
                           Anulado: {x.voidReason}
@@ -761,16 +771,23 @@ function useMovementFilters(m: Movement[]) {
   const [month, setMonth] = useState('');
   const [kind, setKind] = useState<MovementKind>('all');
   const [category, setCategory] = useState('');
+  const [activity, setActivity] = useState('');
   const [sort, setSort] = useState<MovementSort>('date-desc');
   const [since] = useState(() => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const months = useMemo(() => [...new Set(m.map((x) => x.occurredOn.slice(0, 7)))].sort().reverse(), [m]);
   const categories = useMemo(() => [...new Set(m.map(categoryOf))].sort((a, b) => a.localeCompare(b, 'es')), [m]);
+  const activities = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const x of m) if (x.activity) map.set(x.activity.id, x.activity.name);
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }, [m]);
   const rows = useMemo(() => {
     const out = m.filter(
       (x) =>
         (range === 'all' || (range === 'month' ? !month || x.occurredOn.startsWith(month) : x.occurredOn.slice(0, 10) >= since)) &&
         (kind === 'all' || x.type === kind) &&
-        (!category || categoryOf(x) === category),
+        (!category || categoryOf(x) === category) &&
+        (!activity || (activity === 'any' ? !!x.activity : x.activity?.id === activity)),
     );
     const cmp: Record<MovementSort, (a: Movement, b: Movement) => number> = {
       'date-desc': (a, b) => b.occurredOn.localeCompare(a.occurredOn),
@@ -779,12 +796,12 @@ function useMovementFilters(m: Movement[]) {
       'amount-asc': (a, b) => a.amount - b.amount,
     };
     return [...out].sort(cmp[sort]);
-  }, [m, range, month, kind, category, sort, since]);
+  }, [m, range, month, kind, category, activity, sort, since]);
   const confirmed = rows.filter((x) => x.status === 'CONFIRMED');
   const income = confirmed.filter((x) => x.type === 'INCOME').reduce((a, x) => a + x.amount, 0);
   const expense = confirmed.filter((x) => x.type === 'EXPENSE').reduce((a, x) => a + x.amount, 0);
-  const filtered = range !== 'all' || kind !== 'all' || !!category;
-  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, sort, setSort, rows, income, expense, filtered };
+  const filtered = range !== 'all' || kind !== 'all' || !!category || !!activity;
+  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, activity, setActivity, activities, sort, setSort, rows, income, expense, filtered };
 }
 
 function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
@@ -836,6 +853,15 @@ function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
           <option key={c} value={c}>{c}</option>
         ))}
       </select>
+      {f.activities.length > 0 && (
+        <select aria-label="Filtrar por actividad" value={f.activity} onChange={(e) => f.setActivity(e.target.value)} className={`${inputClass} md:w-52`}>
+          <option value="">Todas las actividades</option>
+          <option value="any">Solo con actividad</option>
+          {f.activities.map(([id, name]) => (
+            <option key={id} value={id}>{name}</option>
+          ))}
+        </select>
+      )}
       <select aria-label="Ordenar" value={f.sort} onChange={(e) => f.setSort(e.target.value as MovementSort)} className={`${inputClass} md:w-52`}>
         <option value="date-desc">Más recientes</option>
         <option value="date-asc">Más antiguos</option>
