@@ -111,7 +111,7 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
   return (
     <AppShell
       title="Actividades"
-      context={data?.g ? { groupName: data.g.name, schoolName: data.g.school, year: period?.year, links: groupLinks(groupId, periodId, data.g.roles, 'actividades') } : undefined}
+      context={data?.g ? { groupId, periodId, groupName: data.g.name, schoolName: data.g.school, year: period?.year, links: groupLinks(groupId, periodId, data.g.roles, 'actividades') } : undefined}
       actions={canManage && <button onClick={() => setCreating(true)} className={buttonPrimary}>+ Nueva actividad</button>}
     >
       {error && <Notice tone="error">{error}</Notice>}

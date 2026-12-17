@@ -326,18 +326,19 @@ export function PlanDialog({
 }
 
 /** Descargar rendición en PDF o Excel para un rango de fechas del período. */
-export function ReportDialog({ groupId, periodId, year, onClose }: { groupId: string; periodId: string; year: number; onClose: () => void }) {
+/** Rango de fechas y descarga de la rendición (PDF o Excel). */
+export function ReportForm({ groupId, periodId, year }: { groupId: string; periodId: string; year: number }) {
   const [from, setFrom] = useState(`${year}-01-01`);
   const [to, setTo] = useState(`${year}-12-31`);
   const href = (fmt: 'pdf' | 'xlsx') =>
     `${API_URL}/groups/${groupId}/periods/${periodId}/report.${fmt}?from=${from}&to=${to}`;
   const valid = from <= to;
   return (
-    <Dialog title="Rendición de cuentas" onClose={onClose}>
+    <div className="flex flex-col gap-gutter-md">
       <p className="text-body-md text-on-surface-variant">
         Incluye saldo inicial, ingresos, egresos, saldo final, resumen por categoría, detalle de movimientos con sus respaldos y los anulados.
       </p>
-      <div className="grid grid-cols-2 gap-gutter-md">
+      <div className="grid grid-cols-2 gap-gutter-md md:max-w-md">
         <Field label="Desde">
           <input type="date" min={`${year}-01-01`} max={`${year}-12-31`} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
         </Field>
@@ -346,15 +347,14 @@ export function ReportDialog({ groupId, periodId, year, onClose }: { groupId: st
         </Field>
       </div>
       {!valid && <Notice tone="error">La fecha inicial debe ser anterior a la final.</Notice>}
-      <div className="flex justify-end gap-gutter-sm">
-        <a aria-disabled={!valid} href={valid ? href('xlsx') : undefined} className={buttonSecondary}>Descargar Excel</a>
+      <div className="flex flex-wrap gap-gutter-sm">
         <a aria-disabled={!valid} href={valid ? href('pdf') : undefined} target="_blank" rel="noreferrer" className={buttonPrimary}>Ver PDF</a>
+        <a aria-disabled={!valid} href={valid ? href('xlsx') : undefined} className={buttonSecondary}>Descargar Excel</a>
       </div>
-    </Dialog>
+    </div>
   );
 }
 
-/** Cierre del período con destino de excedentes (PRD 5.9). Irreversible. */
 export function CloseDialog({
   groupId,
   periodId,
