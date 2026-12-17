@@ -18,8 +18,11 @@ export class AuthService {
     private readonly mailer: Mailer,
   ) {}
 
-  /** Crea un enlace mágico. Responde igual exista o no el correo, para no filtrar usuarios. */
-  async requestLogin(email: string): Promise<void> {
+  /**
+   * Crea un enlace mágico. Responde igual exista o no el correo, para no filtrar usuarios.
+   * Si viene `name` (registro), se guarda con el enlace y se aplica a la cuenta al ingresar, solo si aún no tiene nombre.
+   */
+  async requestLogin(email: string, name?: string): Promise<void> {
     const recent = await this.prisma.loginToken.count({
       where: { email, createdAt: { gt: new Date(Date.now() - LOGIN_TTL_MS) } },
     });
@@ -29,7 +32,7 @@ export class AuthService {
     }
     const token = newToken();
     await this.prisma.loginToken.create({
-      data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + LOGIN_TTL_MS) },
+      data: { email, name, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + LOGIN_TTL_MS) },
     });
     const link = `${process.env.WEB_URL ?? 'http://localhost:3001'}/auth/verify?token=${token}`;
     await this.mailer.send(loginEmail(email, link));
@@ -48,7 +51,12 @@ export class AuthService {
         data: { consumedAt: new Date() },
       });
       if (consumed.count !== 1) throw new UnauthorizedException('El enlace ya fue usado.');
-      const user = await tx.user.upsert({ where: { email: record.email }, update: {}, create: { email: record.email } });
+      const user = await tx.user.upsert({
+        where: { email: record.email },
+        update: {},
+        create: { email: record.email, name: record.name },
+      });
+      if (record.name && !user.name) await tx.user.update({ where: { id: user.id }, data: { name: record.name } });
       userId = user.id;
     });
     return this.createSession(userId);

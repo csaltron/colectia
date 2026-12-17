@@ -68,6 +68,8 @@ model User {
 model LoginToken {
   id         String    @id @default(cuid())
   email      String
+  /// Nombre ingresado al registrarse; se copia al usuario si aún no tiene uno.
+  name       String?
   tokenHash  String    @unique
   expiresAt  DateTime
   consumedAt DateTime?

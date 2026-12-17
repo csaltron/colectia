@@ -52,6 +52,23 @@ describe('Colectia API (e2e)', () => {
     await app.close();
   });
 
+  it('registro: el nombre pedido con el enlace queda en la cuenta nueva', async () => {
+    const email = `registro-${Date.now()}@e2e.cl`;
+    await request(app.getHttpServer()).post('/auth/request').send({ email, name: 'X' }).expect(400);
+    await request(app.getHttpServer()).post('/auth/request').send({ email, name: '  Camila Rojas  ' }).expect(202);
+    const stored = await prisma.loginToken.findFirst({ where: { email } });
+    expect(stored?.name).toBe('Camila Rojas');
+    const token = `test-token-registro-${Date.now()}`;
+    await prisma.loginToken.create({ data: { email, name: 'Camila Rojas', tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
+    await request(app.getHttpServer()).post('/auth/verify').send({ token }).expect(204);
+    expect((await prisma.user.findUnique({ where: { email } }))?.name).toBe('Camila Rojas');
+    // Un registro posterior no pisa un nombre ya guardado.
+    const token2 = `test-token-registro2-${Date.now()}`;
+    await prisma.loginToken.create({ data: { email, name: 'Otro Nombre', tokenHash: hashToken(token2), expiresAt: new Date(Date.now() + 60_000) } });
+    await request(app.getHttpServer()).post('/auth/verify').send({ token: token2 }).expect(204);
+    expect((await prisma.user.findUnique({ where: { email } }))?.name).toBe('Camila Rojas');
+  });
+
   it('flujo completo del tesorero y vista del apoderado', async () => {
     const http = () => request(app.getHttpServer());
     const tCookie = await login(`tesorero-${groupId}@e2e.cl`);

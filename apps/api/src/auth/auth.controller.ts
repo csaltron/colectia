@@ -16,7 +16,11 @@ export function setSessionCookie(res: Response, session: { sessionToken: string;
   });
 }
 
-const requestSchema = z.object({ email: z.email().toLowerCase() });
+const requestSchema = z.object({
+  email: z.email().toLowerCase(),
+  /** Solo al registrarse: nombre completo que se guarda en la cuenta nueva. */
+  name: z.string().trim().min(2).max(120).optional(),
+});
 const verifySchema = z.object({ token: z.string().min(20) });
 
 @Controller('auth')
@@ -27,8 +31,8 @@ export class AuthController {
   @HttpCode(202)
   @Limit({ bucket: 'auth.request', max: 10, windowMs: 15 * 60 * 1000 })
   async request(@Body() body: unknown) {
-    const { email } = parseBody(requestSchema, body);
-    await this.auth.requestLogin(email);
+    const { email, name } = parseBody(requestSchema, body);
+    await this.auth.requestLogin(email, name);
     return { message: 'Si el correo es válido, recibirás un enlace para ingresar.' };
   }
 
