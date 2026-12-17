@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { AuthFooter, AuthHeader, LegalNote, MagicLinkForm } from '@/components/auth-shell';
-import { TreasuryIllustration } from '@/components/treasury-illustration';
+import Image from 'next/image';
 import { buttonPrimary } from '@/components/ui';
 
 /** Registro de usuarios nuevos (estilo LinkedIn). Crea la cuenta con enlace mágico; no usa contraseña. */
@@ -31,8 +31,15 @@ export default function RegistroPage() {
             </p>
           </section>
           <section className="lg:col-span-6 flex justify-center lg:justify-end">
-            <div className="w-full max-w-xl rounded-xl overflow-hidden border border-outline-variant">
-              <TreasuryIllustration />
+            <div className="w-full max-w-xl rounded-xl overflow-hidden bg-surface-container-low border border-outline-variant">
+              <Image
+                src="/ilustracion-registro.jpg"
+                width={512}
+                height={382}
+                priority
+                alt="Dos apoderados revisan en un computador las finanzas y cuotas del curso"
+                className="w-full h-auto object-cover"
+              />
             </div>
           </section>
         </div>
