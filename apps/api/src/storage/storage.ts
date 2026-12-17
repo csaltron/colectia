@@ -59,7 +59,10 @@ export function receiptStorageFromEnv(env: NodeJS.ProcessEnv = process.env): Rec
     return new GcsReceiptStorage(env.GCS_BUCKET);
   }
   if (driver === 'local') {
-    if (env.NODE_ENV === 'production') throw new Error('STORAGE_DRIVER=local no se permite en producción (Cloud Run no tiene disco persistente)');
+    // Excepción explícita para demos: el disco del contenedor se borra al redesplegar y con él los comprobantes.
+    if (env.NODE_ENV === 'production' && env.ALLOW_EPHEMERAL_STORAGE !== 'true') {
+      throw new Error('STORAGE_DRIVER=local no se permite en producción (el contenedor no tiene disco persistente). Para una demo, define ALLOW_EPHEMERAL_STORAGE=true');
+    }
     return new LocalReceiptStorage();
   }
   throw new Error(`STORAGE_DRIVER desconocido: ${driver}`);
