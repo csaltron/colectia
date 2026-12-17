@@ -1,65 +1,30 @@
-'use client';
-
-import { useState } from 'react';
-import { AuthSplit } from '@/components/auth-split';
-import { buttonPrimary, buttonSecondary, inputClass, Notice } from '@/components/ui';
-import { api } from '@/lib/api';
+import Link from 'next/link';
+import { AuthFooter, AuthHeader, LegalNote, MagicLinkForm } from '@/components/auth-shell';
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setState('sending');
-    try {
-      await api('/auth/request', { method: 'POST', body: JSON.stringify({ email }) });
-      setState('sent');
-    } catch {
-      setState('error');
-    }
-  }
-
   return (
-    <AuthSplit>
-      {state === 'sent' ? (
-        <div className="bg-surface-container-lowest border border-outline-variant/60 rounded-lg p-gutter-lg shadow-card flex flex-col gap-gutter-md">
-          <div aria-hidden className="h-12 w-12 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
-            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 6h16v12H4z" />
-              <path d="m4 7 8 6 8-6" />
-            </svg>
-          </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="font-headline font-semibold text-title-md text-on-surface">Revisa tu correo</h2>
-            <p className="text-body-md text-on-surface-variant">
-              Enviamos un enlace a <span className="text-on-surface">{email}</span>. Vence en 15 minutos y sirve una sola vez. Si no llega, revisa la carpeta de spam.
+    <div className="min-h-screen flex flex-col bg-surface">
+      <AuthHeader />
+      <main className="flex-1 flex items-center justify-center px-gutter-md py-gutter-lg">
+        <section className="w-full max-w-md bg-surface-container-lowest rounded-lg border border-outline-variant shadow-sm p-gutter-lg sm:p-gutter-xl flex flex-col gap-gutter-md">
+          <div className="flex flex-col gap-gutter-xs">
+            <h1 className="font-headline text-headline-lg text-on-surface">Iniciar sesión</h1>
+            <p className="text-body-md text-on-surface-variant text-balance">
+              ¿Estás empezando a usar Colectia?
+              <Link href="/registro" className="text-label-lg text-primary hover:underline ml-1">Únete ahora</Link>
             </p>
           </div>
-          <button type="button" onClick={() => setState('idle')} className={buttonSecondary}>Usar otro correo</button>
-        </div>
-      ) : (
-        <form onSubmit={submit} className="bg-surface-container-lowest border border-outline-variant/60 rounded-lg p-gutter-lg shadow-card flex flex-col gap-gutter-md">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-label-sm text-on-surface">Correo electrónico</span>
-            <input
-              type="email"
-              required
-              autoFocus
-              autoComplete="email"
-              placeholder="tu.correo@ejemplo.cl"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <button disabled={state === 'sending'} className={`${buttonPrimary} w-full`}>
-            {state === 'sending' ? 'Enviando…' : 'Enviar enlace de acceso'}
-          </button>
-          {state === 'error' && <Notice tone="error">No pudimos enviar el enlace. Intenta de nuevo.</Notice>}
-          <p className="text-label-sm font-normal text-on-surface-variant">¿Te invitaron a un curso? Usa el correo en el que recibiste la invitación.</p>
-        </form>
-      )}
-    </AuthSplit>
+          <MagicLinkForm submitLabel="Enviar enlace de acceso" />
+          <div className="flex items-center gap-gutter-sm" aria-hidden>
+            <div className="flex-1 h-px bg-outline-variant" />
+          </div>
+          <p className="text-body-md text-on-surface-variant">
+            ¿Te invitaron a un curso? Usa el correo en el que recibiste la invitación.
+          </p>
+          <LegalNote action="continuar" />
+        </section>
+      </main>
+      <AuthFooter />
+    </div>
   );
 }
