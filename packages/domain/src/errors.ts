@@ -8,7 +8,8 @@ export type DomainErrorCode =
   | 'DATE_OUTSIDE_PERIOD'
   | 'ALLOCATION_MISMATCH'
   | 'CONTRIBUTION_HAS_PAYMENTS'
-  | 'CONTRIBUTION_HAS_REPORTS';
+  | 'CONTRIBUTION_HAS_REPORTS'
+  | 'CONFIRMATION_MISMATCH';
 
 export class DomainError extends Error {
   constructor(
