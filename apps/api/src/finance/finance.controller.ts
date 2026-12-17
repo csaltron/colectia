@@ -7,6 +7,9 @@ import {
   ActivityStatus,
   createContributionPlanSchema,
   createMovementSchema,
+  exemptContributionSchema,
+  updateContributionSchema,
+  voidContributionSchema,
   updateActivitySchema,
   Permission,
   voidMovementSchema,
@@ -59,6 +62,43 @@ export class FinanceController {
   async createPlan(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Body() body: unknown) {
     await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
     return this.finance.createPlan(groupId, user.id, parseBody(createContributionPlanSchema, body));
+  }
+
+  @Get('periods/:periodId/contribution-plans')
+  async plans(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    await this.finance.getPeriod(groupId, periodId);
+    return this.finance.listPlans(periodId);
+  }
+
+  @Post('contribution-plans/:planId/void')
+  @HttpCode(200)
+  async voidPlan(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('planId') planId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    const { reason } = parseBody(voidContributionSchema, body);
+    return this.finance.voidPlan(groupId, user.id, planId, reason);
+  }
+
+  @Post('contributions/:contributionId')
+  @HttpCode(200)
+  async updateContribution(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('contributionId') contributionId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    return this.finance.updateContribution(groupId, user.id, contributionId, parseBody(updateContributionSchema, body));
+  }
+
+  @Post('contributions/:contributionId/void')
+  @HttpCode(200)
+  async voidContribution(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('contributionId') contributionId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    const { reason } = parseBody(voidContributionSchema, body);
+    return this.finance.voidContribution(groupId, user.id, contributionId, reason);
+  }
+
+  @Post('contributions/:contributionId/exempt')
+  @HttpCode(200)
+  async exemptContribution(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('contributionId') contributionId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    return this.finance.setContributionExempt(groupId, user.id, contributionId, parseBody(exemptContributionSchema, body));
   }
 
   /** Categorías activas para los formularios de movimiento. */

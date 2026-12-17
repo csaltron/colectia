@@ -6,7 +6,9 @@ export type DomainErrorCode =
   | 'CONTRIBUTION_NOT_PAYABLE'
   | 'FORBIDDEN'
   | 'DATE_OUTSIDE_PERIOD'
-  | 'ALLOCATION_MISMATCH';
+  | 'ALLOCATION_MISMATCH'
+  | 'CONTRIBUTION_HAS_PAYMENTS'
+  | 'CONTRIBUTION_HAS_REPORTS';
 
 export class DomainError extends Error {
   constructor(

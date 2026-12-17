@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   assertAllocationsMatch,
+  assertContributionCorrectable,
+  DomainError,
   assertCanVoid,
   type ClosePeriodInput,
   assertDateInPeriod,
@@ -14,6 +16,8 @@ import {
   type CreateActivityInput,
   type CreateContributionPlanInput,
   type CreateMovementInput,
+  type ExemptContributionInput,
+  type UpdateContributionInput,
   type UpdateActivityInput,
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
@@ -183,6 +187,158 @@ export class FinanceService {
       });
       return { plan, generated: rows.length };
     });
+  }
+
+  /** Cobros del período con cuántas cuotas generaron y cuántas tienen dinero asociado. */
+  async listPlans(periodId: string) {
+    const plans = await this.prisma.contributionPlan.findMany({
+      where: { periodId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        contributions: {
+          select: {
+            familyId: true,
+            voided: true,
+            dueDate: true,
+            payments: { where: { status: 'CONFIRMED' }, select: { id: true } },
+            paymentReports: { where: { status: 'PENDING' }, select: { id: true } },
+          },
+        },
+      },
+    });
+    return plans.map(({ contributions, ...p }) => {
+      const active = contributions.filter((c) => !c.voided);
+      return {
+        ...p,
+        total: contributions.length,
+        active: active.length,
+        voided: contributions.length - active.length,
+        families: new Set(active.map((c) => c.familyId)).size,
+        dueDates: new Set(active.map((c) => c.dueDate.toISOString().slice(0, 10))).size,
+        withMoney: active.filter((c) => c.payments.length > 0 || c.paymentReports.length > 0).length,
+      };
+    });
+  }
+
+  /** Cuota con lo necesario para decidir si se puede corregir. */
+  private async correctableContribution(tx: Prisma.TransactionClient, groupId: string, contributionId: string) {
+    const c = await tx.contribution.findFirst({
+      where: { id: contributionId, period: { groupId } },
+      include: {
+        period: { select: { status: true, year: true } },
+        _count: { select: { payments: { where: { status: 'CONFIRMED' } }, paymentReports: { where: { status: 'PENDING' } } } },
+      },
+    });
+    if (!c) throw new NotFoundException('Cuota no encontrada.');
+    assertPeriodOpen(c.period.status === 'CLOSED');
+    const usage = { voided: c.voided, confirmedPayments: c._count.payments, pendingReports: c._count.paymentReports };
+    return { c, usage };
+  }
+
+  /** Anular una cuota sin pagos. Queda visible como anulada, con su motivo. */
+  async voidContribution(groupId: string, actorId: string, contributionId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
+      assertContributionCorrectable(usage);
+      const updated = await tx.contribution.update({ where: { id: c.id }, data: { voided: true, voidReason: reason.trim() } });
+      await tx.auditLog.create({
+        data: { groupId, actorId, action: 'contribution.void', entity: 'Contribution', entityId: c.id, before: { voided: false }, after: { voided: true, voidReason: updated.voidReason } },
+      });
+      return updated;
+    }, SERIALIZABLE);
+  }
+
+  /** Corregir monto o vencimiento de una cuota sin pagos. */
+  async updateContribution(groupId: string, actorId: string, contributionId: string, input: UpdateContributionInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
+      assertContributionCorrectable(usage);
+      if (input.dueDate) assertDateInPeriod(input.dueDate, c.period.year);
+      const updated = await tx.contribution.update({
+        where: { id: c.id },
+        data: {
+          ...(input.expectedAmount !== undefined ? { expectedAmount: input.expectedAmount } : {}),
+          ...(input.dueDate ? { dueDate: new Date(input.dueDate) } : {}),
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          groupId,
+          actorId,
+          action: 'contribution.update',
+          entity: 'Contribution',
+          entityId: c.id,
+          before: { expectedAmount: c.expectedAmount, dueDate: c.dueDate.toISOString().slice(0, 10) },
+          after: { expectedAmount: updated.expectedAmount, dueDate: updated.dueDate.toISOString().slice(0, 10), reason: input.reason },
+        },
+      });
+      return updated;
+    }, SERIALIZABLE);
+  }
+
+  /** Eximir una cuota sin pagos, o quitarle la exención. */
+  async setContributionExempt(groupId: string, actorId: string, contributionId: string, input: ExemptContributionInput) {
+    return this.prisma.$transaction(async (tx) => {
+      const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
+      if (input.exempt) assertContributionCorrectable(usage);
+      else if (usage.voided) throw new DomainError('ALREADY_VOIDED', 'La cuota ya está anulada.');
+      const updated = await tx.contribution.update({
+        where: { id: c.id },
+        data: { exempt: input.exempt, exemptReason: input.exempt ? input.reason!.trim() : null },
+      });
+      await tx.auditLog.create({
+        data: {
+          groupId,
+          actorId,
+          action: input.exempt ? 'contribution.exempt' : 'contribution.unexempt',
+          entity: 'Contribution',
+          entityId: c.id,
+          before: { exempt: c.exempt, exemptReason: c.exemptReason },
+          after: { exempt: updated.exempt, exemptReason: updated.exemptReason },
+        },
+      });
+      return updated;
+    }, SERIALIZABLE);
+  }
+
+  /**
+   * Anular un cobro completo, p. ej. uno cargado con montos o vencimientos equivocados.
+   * Si alguna cuota tiene dinero asociado no se anula nada: se indica qué familias revisar.
+   */
+  async voidPlan(groupId: string, actorId: string, planId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const plan = await tx.contributionPlan.findFirst({
+        where: { id: planId, period: { groupId } },
+        include: {
+          period: { select: { status: true } },
+          contributions: {
+            where: { voided: false },
+            select: {
+              id: true,
+              family: { select: { displayName: true } },
+              _count: { select: { payments: { where: { status: 'CONFIRMED' } }, paymentReports: { where: { status: 'PENDING' } } } },
+            },
+          },
+        },
+      });
+      if (!plan) throw new NotFoundException('Cobro no encontrado.');
+      assertPeriodOpen(plan.period.status === 'CLOSED');
+      if (plan.contributions.length === 0) throw new DomainError('ALREADY_VOIDED', 'El cobro ya está anulado.');
+      const blocked = plan.contributions.filter((c) => c._count.payments > 0 || c._count.paymentReports > 0);
+      if (blocked.length > 0) {
+        const names = [...new Set(blocked.map((c) => c.family.displayName))];
+        throw new DomainError(
+          'CONTRIBUTION_HAS_PAYMENTS',
+          `No se anuló nada: ${blocked.length} cuota${blocked.length === 1 ? ' tiene' : 's tienen'} pagos registrados o en revisión (${names.slice(0, 5).join(', ')}${names.length > 5 ? '…' : ''}). Anula primero esos pagos o corrige las demás cuotas una por una.`,
+        );
+      }
+      const ids = plan.contributions.map((c) => c.id);
+      await tx.contribution.updateMany({ where: { id: { in: ids } }, data: { voided: true, voidReason: reason.trim() } });
+      await tx.auditLog.create({
+        data: { groupId, actorId, action: 'plan.void', entity: 'ContributionPlan', entityId: plan.id, after: { reason: reason.trim(), voided: ids.length } },
+      });
+      return { voided: ids.length };
+    }, SERIALIZABLE);
   }
 
   /** Aportes con estado derivado. familyIds limita al apoderado a los de su familia. */
