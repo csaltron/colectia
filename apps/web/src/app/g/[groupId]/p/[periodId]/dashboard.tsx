@@ -15,12 +15,12 @@ import {
   type SurplusDestination,
 } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
-import { buttonGhost, buttonPrimary, buttonSecondary, Card, inputClass, Notice, StatusChip } from '@/components/ui';
+import { buttonGhost, Card, inputClass, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
-import { CloseDialog, MovementDialog, PlanDialog, ReportDialog, VoidDialog } from './forms';
+import { MovementDialog, PlanDialog, VoidDialog } from './forms';
 import { PaymentReportsCard, RemindersDialog, ReportPaymentDialog, type PaymentReport } from './cobranza';
-import { useRouter } from 'next/navigation';
 import { groupLinks } from '@/components/nav';
+import { RegisterMenu } from '@/components/register-menu';
 
 interface Summary {
   period: { year: number; status: string };
@@ -64,8 +64,6 @@ type DialogState =
   | { kind: 'movement'; contributionId?: string }
   | { kind: 'void'; movement: Movement }
   | { kind: 'plan' }
-  | { kind: 'report' }
-  | { kind: 'close' }
   | { kind: 'reminders' }
   | { kind: 'inform'; contribution: Contribution }
   | null;
@@ -95,7 +93,6 @@ function Kpi({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function Dashboard({ groupId, periodId }: { groupId: string; periodId: string }) {
   const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem; closure: Closure; r: PaymentReport[] } | null>(null);
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
 
@@ -123,11 +120,12 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
   const open = data?.s.period.status !== 'CLOSED';
   const canWrite = open && can(roles, Permission.MOVEMENTS_WRITE);
   const canPlan = open && can(roles, Permission.CONTRIBUTIONS_MANAGE);
-  const canClose = open && can(roles, Permission.PERIOD_MANAGE);
   const canInform = open && can(roles, Permission.PAYMENTS_REPORT);
 
   const context: ShellContext | undefined = data
     ? {
+        groupId,
+        periodId,
         groupName: data.g?.name,
         schoolName: data.g?.school,
         year: data.s.period.year,
@@ -140,13 +138,12 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       title="Resumen financiero"
       context={context}
       actions={
-        <>
-          {data && <button onClick={() => setDialog({ kind: 'report' })} className={buttonSecondary}>Rendición</button>}
-          {canPlan && <button onClick={() => setDialog({ kind: 'reminders' })} className={buttonGhost}>Recordatorios</button>}
-          {canClose && <button onClick={() => setDialog({ kind: 'close' })} className={buttonSecondary}>Cerrar período</button>}
-          {canPlan && <button onClick={() => setDialog({ kind: 'plan' })} className={buttonSecondary}>Nueva cuota</button>}
-          {canWrite && <button onClick={() => setDialog({ kind: 'movement' })} className={buttonPrimary}>+ Nuevo movimiento</button>}
-        </>
+        <RegisterMenu
+          options={[
+            ...(canWrite ? [{ title: 'Nuevo movimiento', hint: 'Pago de una familia, ingreso o gasto', onSelect: () => setDialog({ kind: 'movement' }) }] : []),
+            ...(canPlan ? [{ title: 'Nueva cuota', hint: 'Cobro a todas las familias o a algunas', onSelect: () => setDialog({ kind: 'plan' }) }] : []),
+          ]}
+        />
       }
     >
       {error && <Notice tone="error">{error}</Notice>}
@@ -180,23 +177,6 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
         />
       )}
       {dialog?.kind === 'void' && <VoidDialog groupId={groupId} movement={dialog.movement} onClose={() => setDialog(null)} onSaved={saved} />}
-      {data && dialog?.kind === 'close' && (
-        <CloseDialog
-          groupId={groupId}
-          periodId={periodId}
-          year={data.s.period.year}
-          balance={data.s.balance}
-          onClose={() => setDialog(null)}
-          onSaved={(next) => {
-            setDialog(null);
-            load();
-            if (next && window.confirm('Período cerrado. ¿Ir al período siguiente, que recibió el traspaso?')) router.push(`/g/${groupId}/p/${next}`);
-          }}
-        />
-      )}
-      {data && dialog?.kind === 'report' && (
-        <ReportDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} />
-      )}
       {data && dialog?.kind === 'plan' && (
         <PlanDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} onSaved={saved} />
       )}
@@ -297,6 +277,7 @@ function Content({
         groupName={g?.name ?? 'el curso'}
         canWrite={canWrite}
         canCollect={canPlan || canWrite}
+        canRemind={canPlan}
         seesAll={can(g?.roles ?? [], Permission.CONTRIBUTIONS_READ_ALL)}
         canInform={canInform}
         informed={informed}
@@ -507,6 +488,7 @@ function Contributions({
   groupName,
   canWrite,
   canCollect,
+  canRemind,
   seesAll,
   canInform,
   informed,
@@ -518,6 +500,7 @@ function Contributions({
   groupName: string;
   canWrite: boolean;
   canCollect: boolean;
+  canRemind: boolean;
   seesAll: boolean;
   canInform: boolean;
   informed: Set<string>;
@@ -636,7 +619,14 @@ function Contributions({
     <Card className="p-0! overflow-hidden">
       <header className="px-gutter-lg pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
         <div>
-          <h2 className="font-headline font-semibold text-title-md text-on-surface">Aportes y cuotas</h2>
+          <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
+            <h2 className="font-headline font-semibold text-title-md text-on-surface">Aportes y cuotas</h2>
+            {canRemind && (
+              <button type="button" onClick={() => onAction({ kind: 'reminders' })} className={buttonGhost} title="Prepara mensajes de cobro para las familias con cuotas vencidas o por vencer">
+                Recordatorios
+              </button>
+            )}
+          </div>
           <p className="text-body-md text-on-surface-variant">Compromisos de pago por familia. No cuentan en el saldo hasta que se pagan. La deuda considera solo cuotas vencidas.</p>
         </div>
         {c.length > 0 && (

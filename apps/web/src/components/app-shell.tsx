@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { LogoMark } from './ui';
 import { UserMenu } from './user-menu';
+import { CourseSwitcher } from './course-switcher';
 
 export interface ShellContext {
+  groupId?: string;
+  periodId?: string;
   groupName?: string;
   schoolName?: string;
   year?: number;
@@ -14,8 +17,11 @@ const ICONS: Record<string, React.ReactNode> = {
   'Resumen financiero': <path d="M4 19V10m6 9V5m6 14v-7m4 7H2" />,
   Actividades: <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   'Miembros y familias': <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m20 0v-1a4 4 0 0 0-3-3.9M15 3.1a4 4 0 0 1 0 7.8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />,
+  Rendición: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Zm0 0v5h5M9 13h6m-6 4h6" />,
   'Mis cursos': <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
 };
+
+const SHORT: Record<string, string> = { 'Miembros y familias': 'Miembros', 'Resumen financiero': 'Resumen', 'Mis cursos': 'Cursos' };
 
 /** Barra inferior en móvil (diseño Stitch del apoderado). Se oculta en escritorio. */
 function MobileNav({ links }: { links: { href: string; label: string; active?: boolean }[] }) {
@@ -37,7 +43,7 @@ function MobileNav({ links }: { links: { href: string; label: string; active?: b
                   {ICONS[l.label] ?? <circle cx="12" cy="12" r="8" />}
                 </svg>
               </span>
-              <span className="text-center leading-tight">{l.label === 'Miembros y familias' ? 'Miembros' : l.label === 'Resumen financiero' ? 'Resumen' : l.label}</span>
+              <span className="text-center leading-tight">{SHORT[l.label] ?? l.label}</span>
             </Link>
           </li>
         ))}
@@ -68,12 +74,14 @@ export function AppShell({
             <p className="text-label-sm text-on-surface-variant">Transparencia escolar</p>
           </div>
         </Link>
-        {context?.groupName && (
-          <div className="rounded-md bg-surface-container-low border border-outline-variant/50 p-3 flex flex-col gap-1">
-            <span className="text-label-sm text-primary">{context.groupName}</span>
-            {context.schoolName && <span className="text-body-md text-on-surface">{context.schoolName}</span>}
-            {context.year && <span className="text-label-sm text-on-surface-variant">Período académico {context.year}</span>}
-          </div>
+        {context?.groupId && (
+          <CourseSwitcher
+            groupId={context.groupId}
+            periodId={context.periodId}
+            groupName={context.groupName}
+            schoolName={context.schoolName}
+            year={context.year}
+          />
         )}
         <nav aria-label="Navegación principal" className="flex flex-col gap-1">
           {context?.links?.map((l) => (
@@ -86,9 +94,11 @@ export function AppShell({
               {l.label}
             </Link>
           ))}
-          <Link href="/cursos" className="px-3 py-2.5 rounded-full text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface transition-colors duration-[120ms]">
-            Mis cursos
-          </Link>
+          {!context?.groupId && (
+            <Link href="/cursos" aria-current="page" className="px-3 py-2.5 rounded-full text-label-lg bg-primary-container text-on-primary-container">
+              Mis cursos
+            </Link>
+          )}
         </nav>
       </aside>
       <div className="flex-1 min-w-0 flex flex-col">

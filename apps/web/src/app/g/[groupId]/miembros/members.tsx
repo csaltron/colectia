@@ -41,6 +41,8 @@ export function Members({ groupId }: { groupId: string }) {
 
   const period = data?.g?.periods.find((p) => p.status === 'OPEN') ?? data?.g?.periods[0];
   const context: ShellContext | undefined = data?.g && {
+    groupId,
+    periodId: period?.id,
     groupName: data.g.name,
     schoolName: data.g.school,
     year: period?.year,
