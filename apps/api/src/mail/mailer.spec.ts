@@ -32,6 +32,8 @@ describe('receiptStorageFromEnv', () => {
   it('local en desarrollo, prohibido en producción', () => {
     expect(receiptStorageFromEnv({})).toBeInstanceOf(LocalReceiptStorage);
     expect(() => receiptStorageFromEnv({ NODE_ENV: 'production' })).toThrow(/no se permite/);
+    expect(receiptStorageFromEnv({ NODE_ENV: 'production', ALLOW_EPHEMERAL_STORAGE: 'true' })).toBeInstanceOf(LocalReceiptStorage);
+    expect(() => receiptStorageFromEnv({ NODE_ENV: 'production', ALLOW_EPHEMERAL_STORAGE: '1' })).toThrow(/no se permite/);
   });
   it('gcs exige bucket', () => {
     expect(() => receiptStorageFromEnv({ STORAGE_DRIVER: 'gcs' })).toThrow(/GCS_BUCKET/);

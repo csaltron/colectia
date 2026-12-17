@@ -233,6 +233,7 @@ Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TR
 | API | `WEB_URL` | URL pública de la web: enlaces de correo y CORS |
 | API | `TRUST_PROXY_HOPS` | `2` en Cloud Run detrás de la web, para leer la IP real |
 | API | `STORAGE_DRIVER`, `GCS_BUCKET` | `gcs` y el nombre del bucket. `local` está prohibido en producción |
+| API | `ALLOW_EPHEMERAL_STORAGE`, `UPLOAD_DIR` | Solo demos: `true` permite `STORAGE_DRIVER=local` en producción. Los comprobantes se pierden al redesplegar. `UPLOAD_DIR` debe ser escribible (ej. `/tmp/comprobantes`) |
 | API | `MAIL_DRIVER` | `smtp`. `console` está prohibido en producción |
 | API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Datos del proveedor de correo |
 | API | `CRON_SECRET` | Secreto. Protege `POST /internal/reminders/run` (recordatorios diarios) |
