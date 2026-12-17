@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatClp, overdraftWarning, SurplusDestination, SurplusDestinationLabel } from '@colectia/domain';
+import { formatClp, overdraftWarning, previewContributionPlan, SurplusDestination, SurplusDestinationLabel } from '@colectia/domain';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api, API_URL } from '@/lib/api';
 
@@ -257,21 +257,76 @@ export function PlanDialog({
   const [amount, setAmount] = useState('');
   const [months, setMonths] = useState<number[]>(MONTHS.map((_, i) => i));
   const [dueDate, setDueDate] = useState(`${year}-03-31`);
+  const [families, setFamilies] = useState<number | null>(null);
+  const [review, setReview] = useState(false);
   const { busy, error, run } = useSubmit(onSaved);
 
-  const dueDates = kind === 'MONTHLY' ? months.sort((a, b) => a - b).map((i) => lastDay(year, i + 2)) : [dueDate];
+  useEffect(() => {
+    api<{ id: string }[]>(`/groups/${groupId}/families`).then((f) => setFamilies(f.length)).catch(() => setFamilies(null));
+  }, [groupId]);
+
+  const dueDates = kind === 'MONTHLY' ? [...months].sort((a, b) => a - b).map((i) => lastDay(year, i + 2)) : [dueDate];
+  const amountClp = parseClpInput(amount);
+  const preview = previewContributionPlan({ amount: Number.isFinite(amountClp) ? amountClp : 0, dueDates: dueDates.length, families: families ?? 0 });
+  const shortDue = (d: string) => new Date(d).toLocaleDateString('es-CL', { day: 'numeric', month: 'short', timeZone: 'UTC' }).replace('.', '');
+
+  // Paso 2: resumen antes de crear. Evita errores como cargar 4 cuotas cuando era 1.
+  if (review) {
+    return (
+      <Dialog title="Revisa el cobro antes de crearlo" onClose={onClose}>
+        <dl className="rounded-md bg-surface-container-low p-3 grid grid-cols-[auto_1fr] gap-x-gutter-md gap-y-1 text-body-md">
+          <dt className="text-on-surface-variant">Concepto</dt>
+          <dd className="text-on-surface">{concept}</dd>
+          <dt className="text-on-surface-variant">Monto por cuota</dt>
+          <dd className="text-on-surface tabular-nums">{formatClp(amountClp)}</dd>
+          <dt className="text-on-surface-variant">Cuotas por familia</dt>
+          <dd className="text-on-surface tabular-nums">
+            {dueDates.length} ({dueDates.map(shortDue).join(', ')})
+          </dd>
+          <dt className="text-on-surface-variant">Familias activas</dt>
+          <dd className="text-on-surface tabular-nums">{families ?? '—'}</dd>
+        </dl>
+        <div className="rounded-md border border-outline-variant p-3 flex flex-col gap-1">
+          <p className="text-body-md text-on-surface tabular-nums">
+            Cada familia deberá {formatClp(preview.perFamily)}
+            {dueDates.length > 1 ? ` en ${dueDates.length} cuotas de ${formatClp(amountClp)}` : ''}.
+          </p>
+          <p className="text-body-md text-on-surface-variant tabular-nums">
+            Se crearán {preview.contributions.toLocaleString('es-CL')} cuotas, por un total de {formatClp(preview.total)}.
+          </p>
+        </div>
+        {dueDates.length > 1 && (
+          <Notice>Si era un solo pago, vuelve y elige otro tipo o marca un solo mes.</Notice>
+        )}
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={() => setReview(false)} className={buttonSecondary}>Volver y corregir</button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              run(() =>
+                api(`/groups/${groupId}/contribution-plans`, {
+                  method: 'POST',
+                  body: JSON.stringify({ periodId, concept, kind, amount: amountClp, dueDates }),
+                }),
+              )
+            }
+            className={buttonPrimary}
+          >
+            {busy ? 'Creando…' : `Crear ${preview.contributions.toLocaleString('es-CL')} cuotas`}
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog title="Nueva cuota o aporte" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          run(() =>
-            api(`/groups/${groupId}/contribution-plans`, {
-              method: 'POST',
-              body: JSON.stringify({ periodId, concept, kind, amount: parseClpInput(amount), dueDates }),
-            }),
-          );
+          setReview(true);
         }}
         className="flex flex-col gap-gutter-md"
       >
@@ -286,7 +341,7 @@ export function PlanDialog({
         <Field label="Concepto">
           <input required minLength={2} value={concept} onChange={(e) => setConcept(e.target.value)} className={inputClass} />
         </Field>
-        <Field label="Monto por familia (CLP)">
+        <Field label="Monto por familia (CLP)" hint={kind === 'MONTHLY' ? 'Monto de cada cuota mensual, no del total del año.' : undefined}>
           <input required inputMode="numeric" placeholder="8.500" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputClass} tabular-nums`} />
         </Field>
         {kind === 'MONTHLY' ? (
@@ -298,6 +353,7 @@ export function PlanDialog({
                   <button
                     key={m}
                     type="button"
+                    aria-pressed={on}
                     onClick={() => setMonths(on ? months.filter((x) => x !== i) : [...months, i])}
                     className={`px-3 py-1 rounded-full text-label-sm border ${on ? 'bg-primary-container text-on-primary-container border-primary/30' : 'text-on-surface-variant border-outline-variant'}`}
                   >
@@ -315,10 +371,9 @@ export function PlanDialog({
         <Notice>
           Se creará {dueDates.length === 1 ? 'un aporte' : `${dueDates.length} aportes`} por cada familia activa del curso. Son compromisos: no suman al saldo hasta que se registra el pago.
         </Notice>
-        {error && <Notice tone="error">{error}</Notice>}
         <div className="flex justify-end gap-gutter-sm">
           <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
-          <button disabled={busy || dueDates.length === 0} className={buttonPrimary}>{busy ? 'Creando…' : 'Crear'}</button>
+          <button disabled={dueDates.length === 0} className={buttonPrimary}>Revisar</button>
         </div>
       </form>
     </Dialog>

@@ -52,6 +52,36 @@ export const voidMovementSchema = z.object({
   reason: z.string().trim().min(5).max(300),
 });
 
+/** Motivo obligatorio para anular una cuota o un cobro completo: queda en la bitácora. */
+export const voidContributionSchema = z.object({
+  reason: z.string().trim().min(5).max(300),
+});
+
+/** Corregir monto o vencimiento de una cuota sin pagos. */
+export const updateContributionSchema = z
+  .object({
+    expectedAmount: clpSchema.optional(),
+    dueDate: isoDate.optional(),
+    reason: z.string().trim().min(5).max(300),
+  })
+  .refine((u) => u.expectedAmount !== undefined || u.dueDate !== undefined, {
+    message: 'Indica el nuevo monto o el nuevo vencimiento.',
+    path: ['expectedAmount'],
+  });
+export type UpdateContributionInput = z.infer<typeof updateContributionSchema>;
+
+/** Eximir una cuota (con motivo) o quitarle la exención. */
+export const exemptContributionSchema = z
+  .object({
+    exempt: z.boolean(),
+    reason: z.string().trim().max(300).optional(),
+  })
+  .refine((e) => !e.exempt || (e.reason ?? '').length >= 5, {
+    message: 'Indica el motivo de la exención (mínimo 5 caracteres).',
+    path: ['reason'],
+  });
+export type ExemptContributionInput = z.infer<typeof exemptContributionSchema>;
+
 export const inviteMemberSchema = z.object({
   email: z.email().toLowerCase(),
   role: z.enum(Role),

@@ -18,6 +18,7 @@ import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, Card, inputClass, Notice, StatusChip } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
 import { MovementDialog, PlanDialog, VoidDialog } from './forms';
+import { ContributionDialog, PlansDialog } from './corrections';
 import { PaymentReportsCard, RemindersDialog, ReportPaymentDialog, type PaymentReport } from './cobranza';
 import { groupLinks } from '@/components/nav';
 import { RegisterMenu } from '@/components/register-menu';
@@ -38,6 +39,8 @@ interface Contribution {
   pending: number;
   dueDate: string;
   status: ContributionStatus;
+  voidReason: string | null;
+  exemptReason: string | null;
   family: { displayName: string };
 }
 interface Movement {
@@ -64,6 +67,8 @@ type DialogState =
   | { kind: 'movement'; contributionId?: string }
   | { kind: 'void'; movement: Movement }
   | { kind: 'plan' }
+  | { kind: 'plans' }
+  | { kind: 'correct'; contribution: Contribution }
   | { kind: 'reminders' }
   | { kind: 'inform'; contribution: Contribution }
   | null;
@@ -180,6 +185,17 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       {data && dialog?.kind === 'plan' && (
         <PlanDialog groupId={groupId} periodId={periodId} year={data.s.period.year} onClose={() => setDialog(null)} onSaved={saved} />
       )}
+      {dialog?.kind === 'plans' && <PlansDialog groupId={groupId} periodId={periodId} onClose={() => setDialog(null)} onSaved={saved} />}
+      {data && dialog?.kind === 'correct' && (
+        <ContributionDialog
+          groupId={groupId}
+          year={data.s.period.year}
+          contribution={dialog.contribution}
+          informed={data.r.some((x) => x.status === 'PENDING' && x.contributionId === dialog.contribution.id)}
+          onClose={() => setDialog(null)}
+          onSaved={saved}
+        />
+      )}
     </AppShell>
   );
 }
@@ -278,6 +294,7 @@ function Content({
         canWrite={canWrite}
         canCollect={canPlan || canWrite}
         canRemind={canPlan}
+        canCorrect={canPlan}
         seesAll={can(g?.roles ?? [], Permission.CONTRIBUTIONS_READ_ALL)}
         canInform={canInform}
         informed={informed}
@@ -489,6 +506,7 @@ function Contributions({
   canWrite,
   canCollect,
   canRemind,
+  canCorrect,
   seesAll,
   canInform,
   informed,
@@ -501,6 +519,7 @@ function Contributions({
   canWrite: boolean;
   canCollect: boolean;
   canRemind: boolean;
+  canCorrect: boolean;
   seesAll: boolean;
   canInform: boolean;
   informed: Set<string>;
@@ -544,7 +563,10 @@ function Contributions({
   }
 
   function itemActions(x: Contribution) {
-    if (x.pending <= 0) return null;
+    const correct = canCorrect && x.status !== 'VOID' && (
+      <button onClick={() => onAction({ kind: 'correct', contribution: x })} className={buttonGhost} title="Editar monto o vencimiento, eximir o anular">Corregir</button>
+    );
+    if (x.pending <= 0) return correct || null;
     return (
       <>
         {canWrite && <button onClick={() => onAction({ kind: 'movement', contributionId: x.id })} className={buttonGhost}>Registrar pago</button>}
@@ -554,6 +576,7 @@ function Contributions({
           ) : (
             <button onClick={() => onAction({ kind: 'inform', contribution: x })} className={buttonGhost}>Informar pago</button>
           ))}
+        {correct}
       </>
     );
   }
@@ -621,11 +644,18 @@ function Contributions({
         <div>
           <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
             <h2 className="font-headline font-semibold text-title-md text-on-surface">Aportes y cuotas</h2>
+            <div className="flex flex-wrap gap-1">
+            {canCorrect && (
+              <button type="button" onClick={() => onAction({ kind: 'plans' })} className={buttonGhost} title="Ver los cobros creados y anular uno completo si se cargó mal">
+                Cobros
+              </button>
+            )}
             {canRemind && (
               <button type="button" onClick={() => onAction({ kind: 'reminders' })} className={buttonGhost} title="Prepara mensajes de cobro para las familias con cuotas vencidas o por vencer">
                 Recordatorios
               </button>
             )}
+            </div>
           </div>
           <p className="text-body-md text-on-surface-variant">Compromisos de pago por familia. No cuentan en el saldo hasta que se pagan. La deuda considera solo cuotas vencidas.</p>
         </div>
@@ -702,6 +732,7 @@ function FamilyRows({
   itemActions: (x: Contribution) => React.ReactNode;
 }) {
   const late = f.overdue > 0;
+  const active = f.items.filter((x) => x.status !== 'VOID').length;
   return (
     <>
       <tr className={`border-b border-outline-variant/40 hover:bg-surface-container-low/60 ${open ? 'bg-surface-container-low/60' : ''}`}>
@@ -709,7 +740,7 @@ function FamilyRows({
           <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 text-on-surface text-left">
             <span aria-hidden className={`inline-block text-on-surface-variant transition-transform duration-[120ms] ${open ? 'rotate-90' : ''}`}>›</span>
             {f.name}
-            <span className="text-label-sm font-normal text-on-surface-variant">({f.items.length} cuota{f.items.length === 1 ? '' : 's'})</span>
+            <span className="text-label-sm font-normal text-on-surface-variant">({active} cuota{active === 1 ? '' : 's'})</span>
           </button>
         </td>
         <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(f.paid)}</td>
@@ -731,6 +762,9 @@ function FamilyRows({
             <td className={`${td} pl-10 text-on-surface`}>
               {x.concept}
               <span className="block text-label-sm font-normal text-on-surface-variant">Vence {shortDate(x.dueDate)} · {formatClp(x.expectedAmount)}</span>
+              {(x.voidReason || x.exemptReason) && (
+                <span className="block text-label-sm font-normal text-on-surface-variant">Motivo: {x.voidReason ?? x.exemptReason}</span>
+              )}
             </td>
             <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
             <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`} colSpan={2}>

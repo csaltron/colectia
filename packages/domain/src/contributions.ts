@@ -96,3 +96,39 @@ export function summarizeCollection(
   const collectionRate = expected === 0 ? 0 : Math.round((collected / expected) * 1000) / 10;
   return { expected, collected, pending, collectionRate };
 }
+
+/** Lo que impide corregir una cuota: pagos confirmados o pagos informados aún sin revisar. */
+export interface ContributionUsage {
+  voided: boolean;
+  confirmedPayments: number;
+  pendingReports: number;
+}
+
+/**
+ * Anular, eximir o editar una cuota solo se permite si no tiene dinero asociado.
+ * Los movimientos nunca se borran: si hay un pago, primero se anula el pago.
+ */
+export function assertContributionCorrectable(usage: ContributionUsage): void {
+  if (usage.voided) {
+    throw new DomainError('ALREADY_VOIDED', 'La cuota ya está anulada.');
+  }
+  if (usage.confirmedPayments > 0) {
+    throw new DomainError(
+      'CONTRIBUTION_HAS_PAYMENTS',
+      'La cuota tiene pagos registrados. Anula primero el pago en Ingresos y egresos.',
+    );
+  }
+  if (usage.pendingReports > 0) {
+    throw new DomainError(
+      'CONTRIBUTION_HAS_REPORTS',
+      'La cuota tiene un pago informado en revisión. Apruébalo o recházalo primero.',
+    );
+  }
+}
+
+/** Resumen de lo que generará un cobro, para mostrarlo antes de confirmar. */
+export function previewContributionPlan(input: { amount: Clp; dueDates: number; families: number }) {
+  const perFamily = input.amount * input.dueDates;
+  const contributions = input.dueDates * input.families;
+  return { perFamily, contributions, total: perFamily * input.families };
+}
