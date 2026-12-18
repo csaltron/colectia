@@ -163,7 +163,7 @@ export class GroupsService {
         byKey.set(familyKey(r.displayName), familyId);
         created += 1;
       }
-      if (opts.invite && r.email && !pendingInvites.has(r.email)) {
+      if (opts.invite && r.email && !pendingInvites.has(r.email) && !(await this.guardianConflict(groupId, r.email, familyId))) {
         await this.invite(groupId, userId, r.email, 'GUARDIAN', familyId);
         pendingInvites.add(r.email);
         invited += 1;
@@ -199,6 +199,10 @@ export class GroupsService {
       const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
       if (!family) throw new NotFoundException('Familia no encontrada.');
     }
+    if (role === 'GUARDIAN') {
+      const conflict = await this.guardianConflict(groupId, email, familyId);
+      if (conflict) throw new ConflictException(conflict);
+    }
     const pending = await this.prisma.invitation.findFirst({ where: { groupId, email, role, acceptedAt: null, expiresAt: { gt: new Date() } } });
     if (pending) throw new ConflictException('Ya hay una invitación pendiente para ese correo con ese rol. Cancélala si necesitas enviar otra.');
     const token = newToken();
@@ -211,6 +215,21 @@ export class GroupsService {
     await this.mailer.send(invitationEmail(email, link, group.name, group.school.name));
     if (process.env.NODE_ENV !== 'production') return { id: invitation.id, devLink: link };
     return { id: invitation.id };
+  }
+
+  /**
+   * Un correo es apoderado de una sola familia por curso: la membresía es única por persona, curso y rol,
+   * así que aceptar una segunda invitación movería al apoderado de familia sin avisar.
+   * Devuelve el motivo del conflicto, o null si se puede invitar.
+   */
+  private async guardianConflict(groupId: string, email: string, familyId?: string): Promise<string | null> {
+    const current = await this.prisma.membership.findFirst({
+      where: { groupId, role: 'GUARDIAN', status: 'ACTIVE', user: { email } },
+      include: { family: { select: { id: true, displayName: true } } },
+    });
+    if (!current) return null;
+    if (current.familyId && current.familyId === familyId) return `${current.family?.displayName ?? 'La familia'} ya tiene a ese apoderado (${email}).`;
+    return `${email} ya es apoderado de ${current.family?.displayName ?? 'otra familia'} en este curso. Por ahora un apoderado pertenece a una sola familia por curso.`;
   }
 
   async previewInvitation(token: string) {
@@ -240,6 +259,16 @@ export class GroupsService {
         update: {},
         create: { userId: user.id, policyVersion: PRIVACY_POLICY_VERSION },
       });
+      if (inv.role === 'GUARDIAN') {
+        const current = await tx.membership.findUnique({
+          where: { userId_groupId_role: { userId: user.id, groupId: inv.groupId, role: 'GUARDIAN' } },
+          include: { family: { select: { displayName: true } } },
+        });
+        // Invitaciones antiguas a otra familia no deben mover al apoderado sin aviso.
+        if (current?.status === 'ACTIVE' && current.familyId && current.familyId !== inv.familyId) {
+          throw new ConflictException(`Ya eres apoderado de ${current.family?.displayName ?? 'otra familia'} en este curso. Pide al administrador que revise la invitación.`);
+        }
+      }
       await tx.membership.upsert({
         where: { userId_groupId_role: { userId: user.id, groupId: inv.groupId, role: inv.role } },
         update: { status: 'ACTIVE', familyId: inv.familyId },
