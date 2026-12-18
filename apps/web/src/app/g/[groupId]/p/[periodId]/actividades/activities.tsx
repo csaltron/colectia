@@ -195,6 +195,7 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
               x={x}
               canMove={canMove && x.status !== 'CANCELLED'}
               canManage={canManage && x.status === 'PLANNED'}
+              canReopen={canManage && x.status !== 'PLANNED'}
               onMove={(kind) => setMoving({ kind, activityId: x.id })}
               onEdit={() => setEditing(x)}
               onStatus={(st) => setStatus(x, st)}
@@ -215,6 +216,7 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
               x={x}
               canMove={canMove && x.status !== 'CANCELLED'}
               canManage={canManage && x.status === 'PLANNED'}
+              canReopen={canManage && x.status !== 'PLANNED'}
               onMove={(kind) => setMoving({ kind, activityId: x.id })}
               onEdit={() => setEditing(x)}
               onStatus={(st) => setStatus(x, st)}
@@ -339,6 +341,7 @@ function ActivityCard({
   x,
   canMove,
   canManage,
+  canReopen = false,
   onMove,
   onEdit,
   onStatus,
@@ -347,6 +350,7 @@ function ActivityCard({
   x: Activity;
   canMove: boolean;
   canManage: boolean;
+  canReopen?: boolean;
   onMove: (kind: 'INCOME' | 'EXPENSE') => void;
   onEdit: () => void;
   onStatus: (s: ActivityStatus) => void;
@@ -418,7 +422,7 @@ function ActivityCard({
         )}
       </div>
 
-      {(canMove || canManage) && (
+      {(canMove || canManage || canReopen) && (
         <footer className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-outline-variant/40">
           <div className="flex flex-wrap gap-gutter-sm">
             {canMove && <button onClick={() => onMove('EXPENSE')} className={buttonSecondary}>+ Gasto</button>}
@@ -430,6 +434,11 @@ function ActivityCard({
               <button onClick={() => onStatus('DONE')} className={buttonGhost}>Marcar realizada</button>
               <button onClick={() => onStatus('CANCELLED')} className={`${buttonGhost} text-error!`}>Cancelar</button>
             </div>
+          )}
+          {canReopen && (
+            <button onClick={() => onStatus('PLANNED')} className={`${buttonGhost} ml-auto`} title="Por si se marcó realizada o cancelada por error">
+              Volver a planificada
+            </button>
           )}
         </footer>
       )}
