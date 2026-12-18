@@ -287,6 +287,11 @@ describe('Colectia API (e2e)', () => {
     expect(edited.body[0]).toMatchObject({ budget: 80_000, spent: 30_000, remaining: 50_000, date: null });
     expect(await prisma.auditLog.count({ where: { groupId: gid, action: 'activity.update' } })).toBe(1);
     await http().post(`/groups/${gid}/activities/${act.body.id}/status`).set('Cookie', cookie).send({ status: 'DONE' }).expect(204);
+    // Marcada como realizada por error: vuelve a planificada y queda en la bitácora.
+    await http().post(`/groups/${gid}/activities/${act.body.id}/status`).set('Cookie', cookie).send({ status: 'PLANNED' }).expect(204);
+    const back = await http().get(`/groups/${gid}/periods/${pid}/activities`).set('Cookie', cookie).expect(200);
+    expect(back.body[0].status).toBe('PLANNED');
+    expect(await prisma.auditLog.count({ where: { groupId: gid, action: 'activity.status' } })).toBe(2);
   });
 
   it('cierre de período con destino de excedentes y traspaso', async () => {

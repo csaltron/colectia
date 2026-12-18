@@ -1,4 +1,5 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { readUserPreferences, type UserPreferences } from '@colectia/domain';
 import { Mailer } from '../mail/mailer.js';
 import { loginEmail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -85,6 +86,17 @@ export class AuthService {
   }
 
   async updateName(userId: string, name: string) {
-    return this.prisma.user.update({ where: { id: userId }, data: { name }, select: { id: true, email: true, name: true } });
+    const u = await this.prisma.user.update({ where: { id: userId }, data: { name }, select: { id: true, email: true, name: true, preferences: true } });
+    return { ...u, preferences: readUserPreferences(u.preferences) };
+  }
+
+  /** Mezcla las preferencias recibidas con las guardadas. No es un dato del curso: no va a la bitácora. */
+  async updatePreferences(userId: string, patch: UserPreferences) {
+    return this.prisma.$transaction(async (tx) => {
+      const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { preferences: true } });
+      const preferences = { ...readUserPreferences(current.preferences), ...patch };
+      await tx.user.update({ where: { id: userId }, data: { preferences } });
+      return preferences;
+    });
   }
 }

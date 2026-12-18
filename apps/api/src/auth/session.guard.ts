@@ -1,3 +1,4 @@
+import { readUserPreferences, type UserPreferences } from '@colectia/domain';
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException, createParamDecorator } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from './auth.service.js';
@@ -18,6 +19,7 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string | null;
+  preferences: UserPreferences;
 }
 
 @Injectable()
@@ -28,7 +30,7 @@ export class SessionGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request & { user?: AuthUser }>();
     const user = await this.auth.userFromSession(readCookie(req, SESSION_COOKIE));
     if (!user) throw new UnauthorizedException('Inicia sesión para continuar.');
-    req.user = { id: user.id, email: user.email, name: user.name };
+    req.user = { id: user.id, email: user.email, name: user.name, preferences: readUserPreferences(user.preferences) };
     return true;
   }
 }

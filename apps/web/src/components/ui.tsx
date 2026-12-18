@@ -55,14 +55,14 @@ export const buttonGhost =
   'inline-flex items-center px-2.5 py-1 rounded-full text-label-sm text-primary hover:bg-primary-container/50 transition-colors duration-[120ms]';
 
 /** Panel modal simple. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/30 p-gutter-md" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-lg bg-surface-container-lowest rounded-lg shadow-card border border-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto"
+        className={`w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} bg-surface-container-lowest rounded-lg shadow-card border border-outline-variant/60 p-gutter-lg flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between">
