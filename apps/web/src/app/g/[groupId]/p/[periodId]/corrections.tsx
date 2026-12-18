@@ -155,10 +155,122 @@ interface Plan {
   withMoney: number;
 }
 
-/** Cobros creados en el período, con la opción de anular uno completo. */
+interface MissingFamilies {
+  installments: { concept: string; dueDate: string; amount: number }[];
+  families: { id: string; displayName: string; missingDueDates: string[] }[];
+}
+
+const chip = (on: boolean) =>
+  `px-3 py-1 rounded-full text-label-sm border ${on ? 'bg-primary-container text-on-primary-container border-primary/30' : 'text-on-surface-variant border-outline-variant'}`;
+
+/**
+ * Sumar a un cobro ya creado las familias que no lo tienen (p. ej. una familia que llegó
+ * después). Por defecto solo se marcan las cuotas que aún no vencen: cobrar las vencidas
+ * a quien llegó tarde es una decisión explícita del tesorero.
+ */
+function AddFamiliesView({ groupId, plan, onBack, onSaved }: { groupId: string; plan: Plan; onBack: () => void; onSaved: () => void }) {
+  const [data, setData] = useState<MissingFamilies | null>(null);
+  const [families, setFamilies] = useState<string[]>([]);
+  const [dueDates, setDueDates] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const today = new Date().toLocaleDateString('sv-SE', {
+    timeZone: 'America/Santiago',
+  });
+
+  useEffect(() => {
+    api<MissingFamilies>(`/groups/${groupId}/contribution-plans/${plan.id}/missing-families`)
+      .then((d) => {
+        setData(d);
+        setDueDates(d.installments.filter((i) => i.dueDate >= today).map((i) => i.dueDate));
+        if (d.families.length === 1) setFamilies([d.families[0].id]);
+      })
+      .catch((e: Error) => setError(e.message));
+  }, [groupId, plan.id, today]);
+
+  const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const rows = (data?.families ?? [])
+    .filter((f) => families.includes(f.id))
+    .flatMap((f) => (data?.installments ?? []).filter((i) => dueDates.includes(i.dueDate) && f.missingDueDates.includes(i.dueDate)));
+  const total = rows.reduce((sum, i) => sum + i.amount, 0);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/groups/${groupId}/contribution-plans/${plan.id}/families`, {
+        method: 'POST',
+        body: JSON.stringify({ familyIds: families, dueDates }),
+      });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={`Agregar familias a «${plan.concept}»`} onClose={onBack}>
+      {!data && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
+      {data && data.families.length === 0 && <p className="text-body-md text-on-surface-variant">Todas las familias activas ya tienen las cuotas de este cobro.</p>}
+      {data && data.families.length > 0 && (
+        <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+          <Field label="Familias" hint="Solo aparecen las familias activas a las que les falta alguna cuota de este cobro.">
+            <div className="flex flex-wrap gap-2">
+              {data.families.map((f) => (
+                <button key={f.id} type="button" aria-pressed={families.includes(f.id)} onClick={() => setFamilies(toggle(families, f.id))} className={chip(families.includes(f.id))}>
+                  {f.displayName}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="Cuotas a asignar" hint="Las vencidas quedan sin marcar: márcalas solo si la familia también debe pagarlas.">
+            <div className="flex flex-wrap gap-2">
+              {data.installments.map((i) => {
+                const overdue = i.dueDate < today;
+                return (
+                  <button
+                    key={i.dueDate}
+                    type="button"
+                    aria-pressed={dueDates.includes(i.dueDate)}
+                    onClick={() => setDueDates(toggle(dueDates, i.dueDate))}
+                    className={chip(dueDates.includes(i.dueDate))}
+                  >
+                    {shortDate(i.dueDate)}
+                    {overdue ? ' · vencida' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </Field>
+          <Notice>
+            {rows.length > 0
+              ? `Se ${rows.length === 1 ? 'creará' : 'crearán'} ${rows.length} cuota${rows.length === 1 ? '' : 's'} por un total de ${formatClp(total)}. Las cuotas que la familia ya tiene no se duplican.`
+              : 'Elige al menos una familia y una cuota.'}
+          </Notice>
+          {error && <Notice tone="error">{error}</Notice>}
+          <div className="flex justify-end gap-gutter-sm">
+            <button type="button" onClick={onBack} className={buttonSecondary}>
+              Volver
+            </button>
+            <button disabled={busy || rows.length === 0} className={buttonPrimary}>
+              {busy ? 'Agregando…' : `Crear ${rows.length} cuota${rows.length === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        </form>
+      )}
+      {error && !data && <Notice tone="error">{error}</Notice>}
+    </Dialog>
+  );
+}
+
+/** Cobros creados en el período: sumar familias que llegaron después o anular uno completo. */
 export function PlansDialog({ groupId, periodId, onClose, onSaved }: { groupId: string; periodId: string; onClose: () => void; onSaved: () => void }) {
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [target, setTarget] = useState<Plan | null>(null);
+  const [adding, setAdding] = useState<Plan | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,6 +293,8 @@ export function PlansDialog({ groupId, periodId, onClose, onSaved }: { groupId: 
       setBusy(false);
     }
   }
+
+  if (adding) return <AddFamiliesView groupId={groupId} plan={adding} onBack={() => setAdding(null)} onSaved={onSaved} />;
 
   if (target) {
     return (
@@ -205,7 +319,7 @@ export function PlansDialog({ groupId, periodId, onClose, onSaved }: { groupId: 
   return (
     <Dialog title="Cobros del período" onClose={onClose}>
       <p className="text-body-md text-on-surface-variant">
-        Si un cobro se cargó mal, anúlalo completo y vuelve a crearlo. Para corregir una sola cuota, ábrela desde la familia.
+        Si llegó una familia nueva, súmala a los cobros que le correspondan. Si un cobro se cargó mal, anúlalo completo y vuelve a crearlo. Para corregir una sola cuota, ábrela desde la familia.
       </p>
       {error && <Notice tone="error">{error}</Notice>}
       {!plans && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
@@ -225,15 +339,20 @@ export function PlansDialog({ groupId, periodId, onClose, onSaved }: { groupId: 
                 </p>
               </div>
               {p.active > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setTarget(p)}
-                  disabled={p.withMoney > 0}
-                  title={p.withMoney > 0 ? 'Tiene cuotas con pagos: anula primero esos pagos o corrige las cuotas una por una' : undefined}
-                  className={`${buttonGhost} text-error! whitespace-nowrap shrink-0 disabled:opacity-50`}
-                >
-                  Anular cobro
-                </button>
+                <div className="flex flex-col items-end shrink-0">
+                  <button type="button" onClick={() => setAdding(p)} className={`${buttonGhost} whitespace-nowrap`}>
+                    Agregar familias
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTarget(p)}
+                    disabled={p.withMoney > 0}
+                    title={p.withMoney > 0 ? 'Tiene cuotas con pagos: anula primero esos pagos o corrige las cuotas una por una' : undefined}
+                    className={`${buttonGhost} text-error! whitespace-nowrap disabled:opacity-50`}
+                  >
+                    Anular cobro
+                  </button>
+                </div>
               )}
             </li>
           ))}

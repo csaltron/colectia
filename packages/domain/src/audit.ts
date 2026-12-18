@@ -20,6 +20,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; category: AuditCateg
   'receipt.upload': { label: 'Adjuntó un comprobante', category: 'movements' },
   'plan.create': { label: 'Creó un cobro', category: 'contributions' },
   'plan.void': { label: 'Anuló un cobro completo', category: 'contributions' },
+  'plan.addFamilies': { label: 'Sumó familias a un cobro', category: 'contributions' },
   'contribution.update': { label: 'Corrigió una cuota', category: 'contributions' },
   'contribution.void': { label: 'Anuló una cuota', category: 'contributions' },
   'contribution.exempt': { label: 'Eximió una cuota', category: 'contributions' },
@@ -88,6 +89,13 @@ export function describeAuditChange(action: string, before: J, after: J): string
       break;
     case 'plan.void':
       out.push(num(a.voided) !== undefined ? `${a.voided} cuota(s) anuladas` : undefined, str(a.reason) && `Motivo: ${a.reason}`);
+      break;
+    case 'plan.addFamilies':
+      out.push(
+        str(a.concept),
+        Array.isArray(a.families) ? (a.families as string[]).join(', ') : undefined,
+        num(a.generated) !== undefined ? `${a.generated} cuota(s)` : undefined,
+      );
       break;
     case 'contribution.update':
       out.push(change('Monto', clp(b.expectedAmount), clp(a.expectedAmount)), change('Vencimiento', date(b.dueDate), date(a.dueDate)), str(a.reason) && `Motivo: ${a.reason}`);

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   assertAllocationsMatch,
   assertCloseConfirmation,
@@ -15,6 +15,7 @@ import {
   summarizeActivityBudget,
   summarizeCollection,
   type CreateActivityInput,
+  type AddPlanFamiliesInput,
   type CreateContributionPlanInput,
   type CreateMovementInput,
   type ExemptContributionInput,
@@ -195,6 +196,89 @@ export class FinanceService {
         data: { groupId, actorId, action: 'plan.create', entity: 'ContributionPlan', entityId: plan.id, after: { ...input, generated: rows.length } },
       });
       return { plan, generated: rows.length };
+    });
+  }
+
+  /**
+   * Cuotas que componen un cobro, deducidas de sus cuotas vigentes: una por concepto, con el
+   * vencimiento y monto que tiene la mayoría de las familias (descarta correcciones puntuales).
+   */
+  private planInstallments(plan: { amount: number }, contributions: { concept: string; dueDate: Date; expectedAmount: number; voided: boolean }[]) {
+    const mode = <T>(values: T[]) => {
+      const counts = new Map<T, number>();
+      for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    };
+    const byConcept = new Map<string, { dueDate: string; amount: number }[]>();
+    for (const c of contributions.filter((x) => !x.voided)) {
+      const list = byConcept.get(c.concept) ?? [];
+      list.push({ dueDate: c.dueDate.toISOString().slice(0, 10), amount: c.expectedAmount });
+      byConcept.set(c.concept, list);
+    }
+    return [...byConcept.entries()]
+      .map(([concept, rows]) => ({
+        concept,
+        dueDate: mode(rows.map((r) => r.dueDate)),
+        amount: rows.length ? mode(rows.map((r) => r.amount)) : plan.amount,
+      }))
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }
+
+  private async planWithFamilies(tx: Prisma.TransactionClient, groupId: string, planId: string) {
+    const plan = await tx.contributionPlan.findFirst({
+      where: { id: planId, period: { groupId } },
+      include: {
+        period: { select: { id: true, status: true } },
+        contributions: { select: { familyId: true, concept: true, dueDate: true, expectedAmount: true, voided: true } },
+      },
+    });
+    if (!plan) throw new NotFoundException('Cobro no encontrado.');
+    const installments = this.planInstallments(plan, plan.contributions);
+    const families = await tx.family.findMany({ where: { groupId, active: true }, orderBy: { displayName: 'asc' }, select: { id: true, displayName: true } });
+    const has = new Set(plan.contributions.filter((c) => !c.voided).map((c) => `${c.familyId}|${c.concept}`));
+    const missing = families
+      .map((f) => ({ ...f, missingDueDates: installments.filter((i) => !has.has(`${f.id}|${i.concept}`)).map((i) => i.dueDate) }))
+      .filter((f) => f.missingDueDates.length > 0);
+    return { plan, installments, missing };
+  }
+
+  /** Familias activas a las que les faltan cuotas de un cobro, y las cuotas que se les pueden asignar. */
+  async planMissingFamilies(groupId: string, planId: string) {
+    const { installments, missing } = await this.planWithFamilies(this.prisma, groupId, planId);
+    return { installments, families: missing };
+  }
+
+  /**
+   * Sumar familias a un cobro ya creado, p. ej. una familia que llegó después. Solo genera las
+   * cuotas elegidas que la familia aún no tiene: repetir la operación no duplica nada.
+   */
+  async addPlanFamilies(groupId: string, actorId: string, planId: string, input: AddPlanFamiliesInput) {
+    return this.prisma.serializable(async (tx) => {
+      const { plan, installments, missing } = await this.planWithFamilies(tx, groupId, planId);
+      assertPeriodOpen(plan.period.status === 'CLOSED');
+      if (installments.length === 0) throw new DomainError('ALREADY_VOIDED', 'El cobro está anulado.');
+      const chosen = installments.filter((i) => input.dueDates.includes(i.dueDate));
+      if (chosen.length !== new Set(input.dueDates).size) throw new BadRequestException('Algún vencimiento no pertenece a este cobro.');
+      const byId = new Map(missing.map((f) => [f.id, f]));
+      const unknown = input.familyIds.filter((id) => !byId.has(id));
+      if (unknown.length > 0) throw new BadRequestException('Alguna familia no existe, está inactiva o ya tiene todas las cuotas de este cobro.');
+      const rows = input.familyIds.flatMap((familyId) =>
+        chosen
+          .filter((i) => byId.get(familyId)!.missingDueDates.includes(i.dueDate))
+          .map((i) => ({ periodId: plan.period.id, planId: plan.id, familyId, concept: i.concept, expectedAmount: i.amount, dueDate: new Date(i.dueDate) })),
+      );
+      if (rows.length > 0) await tx.contribution.createMany({ data: rows });
+      await tx.auditLog.create({
+        data: {
+          groupId,
+          actorId,
+          action: 'plan.addFamilies',
+          entity: 'ContributionPlan',
+          entityId: plan.id,
+          after: { concept: plan.concept, families: input.familyIds.map((id) => byId.get(id)!.displayName), dueDates: chosen.map((i) => i.dueDate), generated: rows.length },
+        },
+      });
+      return { generated: rows.length };
     });
   }
 
