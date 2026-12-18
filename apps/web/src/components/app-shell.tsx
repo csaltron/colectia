@@ -10,7 +10,8 @@ export interface ShellContext {
   schoolName?: string;
   year?: number;
   /** Enlaces del curso en la barra lateral; `active` marca la página actual. */
-  links?: { href: string; label: string; active?: boolean }[];
+  /** Enlaces del curso. Los marcados `menu` van al menú desplegable del usuario, no a la barra lateral. */
+  links?: { href: string; label: string; active?: boolean; menu?: boolean }[];
 }
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -84,7 +85,7 @@ export function AppShell({
           />
         )}
         <nav aria-label="Navegación principal" className="flex flex-col gap-1">
-          {context?.links?.map((l) => (
+          {context?.links?.filter((l) => !l.menu).map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -109,12 +110,12 @@ export function AppShell({
           </div>
           <div className="flex flex-wrap items-center gap-gutter-sm">
             {actions}
-            <UserMenu />
+            <UserMenu links={context?.links?.filter((l) => l.menu)} />
           </div>
         </header>
         <main className="p-gutter-lg pb-28 lg:pb-gutter-lg max-w-[1280px] w-full mx-auto flex flex-col gap-gutter-lg">{children}</main>
       </div>
-      <MobileNav links={[...(context?.links ?? []), { href: '/cursos', label: 'Mis cursos' }]} />
+      <MobileNav links={[...(context?.links ?? []).filter((l) => !l.menu), { href: '/cursos', label: 'Mis cursos' }]} />
     </div>
   );
 }
