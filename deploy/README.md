@@ -92,7 +92,8 @@ Desde la raíz del repositorio:
 
 ```bash
 export IMG=${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}
-export TAG=$(git rev-parse --short HEAD)
+# En producción despliega siempre desde un tag de release (docs/RELEASES.md): git switch --detach v1.2.0
+export TAG=$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)
 cat > /tmp/cloudbuild.yaml <<EOF2
 steps:
 - name: gcr.io/cloud-builders/docker

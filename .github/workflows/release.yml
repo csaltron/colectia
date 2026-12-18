@@ -1,0 +1,105 @@
+name: Release
+
+# Crea un tag vX.Y.Z y su GitHub Release a partir de main.
+# Se ejecuta a mano: Actions → Release → Run workflow → elegir el tipo de cambio.
+# Guía completa (cuándo subir cada número y cómo hacer rollback): docs/RELEASES.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Tipo de cambio desde la última versión"
+        type: choice
+        required: true
+        default: patch
+        options: [patch, minor, major]
+
+permissions:
+  contents: write
+  checks: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Exigir CI verde en este commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          estado=$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs?check_name=test" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.completed_at) | last | .conclusion // "sin_ejecutar"')
+          echo "CI (job test) en $sha: $estado"
+          if [ "$estado" != "success" ]; then
+            echo "::error::El commit $sha no tiene el CI en verde ($estado). Espera a que termine o corrígelo antes de publicar."
+            exit 1
+          fi
+
+      - name: Calcular la siguiente versión
+        id: version
+        run: |
+          anterior=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          base=${anterior:-v0.0.0}
+          IFS=. read -r major minor patch <<< "${base#v}"
+          case "${{ inputs.bump }}" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+          esac
+          nueva="v$major.$minor.$patch"
+          if git rev-parse -q --verify "refs/tags/$nueva" >/dev/null; then
+            echo "::error::El tag $nueva ya existe."
+            exit 1
+          fi
+          if [ -n "$anterior" ] && [ "$(git rev-list -n1 "$anterior")" = "$(git rev-parse HEAD)" ]; then
+            echo "::error::main no tiene cambios desde $anterior."
+            exit 1
+          fi
+          echo "anterior=$anterior" >> "$GITHUB_OUTPUT"
+          echo "nueva=$nueva" >> "$GITHUB_OUTPUT"
+          echo "Versión: ${anterior:-(ninguna)} → $nueva"
+
+      - name: Detectar migraciones de base de datos
+        id: migraciones
+        run: |
+          anterior="${{ steps.version.outputs.anterior }}"
+          ruta=apps/api/prisma/migrations
+          if [ -n "$anterior" ]; then
+            lista=$(git diff --name-only --diff-filter=A "$anterior" HEAD -- "$ruta" | grep '/migration.sql$' | xargs -r -n1 dirname | xargs -r -n1 basename | sort -u)
+          else
+            lista=$(ls "$ruta" | grep -v '\.toml$' | sort)
+          fi
+          {
+            echo "## Base de datos"
+            echo
+            if [ -n "$lista" ]; then
+              echo "Esta versión incluye migraciones. Aplícalas con \`prisma migrate deploy\` antes de desplegar la API, y crea antes un punto de restauración de la base (ver docs/RELEASES.md)."
+              echo
+              echo "$lista" | sed 's/^/- `/; s/$/`/'
+              echo
+              echo "Rollback: volver a una versión anterior a esta deja la base con un esquema más nuevo que el código. Revisa que las migraciones sean compatibles hacia atrás antes de hacerlo."
+            else
+              echo "Sin migraciones: el rollback de código a la versión anterior es seguro respecto de la base."
+            fi
+          } > /tmp/migraciones.md
+          cat /tmp/migraciones.md
+
+      - name: Crear tag y release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nueva="${{ steps.version.outputs.nueva }}"
+          anterior="${{ steps.version.outputs.anterior }}"
+          args=(--target "$(git rev-parse HEAD)" --title "$nueva" --generate-notes --notes-file /tmp/migraciones.md)
+          if [ -n "$anterior" ]; then args+=(--notes-start-tag "$anterior"); fi
+          gh release create "$nueva" "${args[@]}"
+          echo "Publicada $nueva: ${{ github.server_url }}/${{ github.repository }}/releases/tag/$nueva" >> "$GITHUB_STEP_SUMMARY"

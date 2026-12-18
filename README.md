@@ -45,6 +45,10 @@ pnpm --filter api test:e2e            # flujo completo contra PostgreSQL (DATABA
 
 Ver [deploy/README.md](deploy/README.md): Cloud Run, Cloud SQL, bucket de comprobantes y correo SMTP. CI en `.github/workflows/ci.yml`.
 
+## Versiones y rollback
+
+Tags `vX.Y.Z` con versionado semántico, publicados desde Actions → Release. Cómo elegir el número y cómo volver a una versión anterior: [docs/RELEASES.md](docs/RELEASES.md).
+
 ## Después de cada `git pull`
 
 ```bash
