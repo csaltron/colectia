@@ -28,6 +28,14 @@ export const createContributionPlanSchema = z.object({
 });
 export type CreateContributionPlanInput = z.infer<typeof createContributionPlanSchema>;
 
+/** Sumar familias a un cobro ya creado (p. ej. una familia que llegó después). */
+export const addPlanFamiliesSchema = z.object({
+  familyIds: z.array(z.string().min(1)).min(1).max(200),
+  /** Vencimientos del cobro que se le asignan; el resto no se genera. */
+  dueDates: z.array(isoDate).min(1).max(12),
+});
+export type AddPlanFamiliesInput = z.infer<typeof addPlanFamiliesSchema>;
+
 export const createMovementSchema = z
   .object({
     periodId: z.string().min(1),

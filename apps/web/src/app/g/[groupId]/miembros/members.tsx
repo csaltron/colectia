@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { normalizeFamilyName, RoleDescription, RoleLabel, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
@@ -56,7 +57,7 @@ export function Members({ groupId }: { groupId: string }) {
       {data && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md items-start">
           <div className="lg:col-span-5 flex flex-col gap-gutter-md">
-            <Families groupId={groupId} families={data.o.families} onChange={load} />
+            <Families groupId={groupId} periodId={period?.status === 'OPEN' ? period.id : undefined} families={data.o.families} onChange={load} />
           </div>
           <div className="lg:col-span-7 flex flex-col gap-gutter-md">
             <Invite groupId={groupId} families={data.o.families.filter((f) => f.active)} onChange={load} />
@@ -68,8 +69,47 @@ export function Members({ groupId }: { groupId: string }) {
   );
 }
 
-function Families({ groupId, families, onChange }: { groupId: string; families: Family[]; onChange: () => void }) {
+interface PlanMissingFamilies {
+  planId: string;
+  concept: string;
+  families: { id: string; displayName: string }[];
+}
+
+/**
+ * Tras crear o importar familias: los cobros con cuotas por vencer que no las incluyen.
+ * Un cobro solo genera cuotas para las familias que existían al crearlo.
+ */
+function PendingPlansNotice({ groupId, periodId, plans, onClose }: { groupId: string; periodId: string; plans: PlanMissingFamilies[]; onClose: () => void }) {
+  const names = [...new Set(plans.flatMap((p) => p.families.map((f) => f.displayName)))];
+  return (
+    <Notice>
+      <span className="block">
+        {names.length === 1 ? `${names[0]} no tiene` : `${names.length} familias no tienen`} cuotas de {plans.length === 1 ? 'un cobro ya creado' : 'cobros ya creados'}:{' '}
+        {plans.map((p) => p.concept).join(', ')}.
+      </span>
+      <span className="flex flex-wrap gap-gutter-sm mt-2">
+        <Link href={`/g/${groupId}/p/${periodId}?cobros=1`} className={buttonPrimary}>
+          Ir a Cobros para agregarlas
+        </Link>
+        <button type="button" onClick={onClose} className={buttonGhost}>
+          Ahora no
+        </button>
+      </span>
+    </Notice>
+  );
+}
+
+function Families({ groupId, periodId, families, onChange }: { groupId: string; periodId?: string; families: Family[]; onChange: () => void }) {
   const [name, setName] = useState('');
+  const [pendingPlans, setPendingPlans] = useState<PlanMissingFamilies[]>([]);
+
+  /** Revisa si hay cobros vigentes que no incluyen a las familias recién creadas. */
+  function checkPlans() {
+    if (!periodId) return;
+    api<PlanMissingFamilies[]>(`/groups/${groupId}/periods/${periodId}/plans-missing-families`)
+      .then(setPendingPlans)
+      .catch(() => setPendingPlans([]));
+  }
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -81,6 +121,7 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
       await api(`/groups/${groupId}/families`, { method: 'POST', body: JSON.stringify({ displayName: name }) });
       setName('');
       onChange();
+      checkPlans();
     } catch (err) {
       setError((err as Error).message);
     }
@@ -109,6 +150,7 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
           onDone={() => {
             setImporting(false);
             onChange();
+            checkPlans();
           }}
         />
       )}
@@ -120,6 +162,7 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
         <FamilyNameHint preview={preview} />
       </form>
       {error && <Notice tone="error">{error}</Notice>}
+      {periodId && pendingPlans.length > 0 && <PendingPlansNotice groupId={groupId} periodId={periodId} plans={pendingPlans} onClose={() => setPendingPlans([])} />}
       <ul className="divide-y divide-outline-variant/40">
         {families.length === 0 && <li className="py-2 text-body-md text-on-surface-variant">Aún no hay familias.</li>}
         {families.map((f) =>
