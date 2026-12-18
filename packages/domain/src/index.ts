@@ -10,3 +10,4 @@ export * from './reminders.js';
 export * from './family-import.js';
 export * from './family-name.js';
 export * from './audit.js';
+export * from './course-creation.js';

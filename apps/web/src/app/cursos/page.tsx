@@ -8,6 +8,13 @@ import { AppShell } from '@/components/app-shell';
 import { buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 
+interface CreationAccess {
+  allowed: boolean;
+  reason?: 'NOT_AUTHORIZED' | 'LIMIT_REACHED';
+  limit: number | null;
+  used: number;
+}
+
 interface GroupItem {
   id: string;
   name: string;
@@ -20,15 +27,17 @@ export default function CursosPage() {
   const [groups, setGroups] = useState<GroupItem[] | null>(null);
   const [error, setError] = useState<{ message: string; auth: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [access, setAccess] = useState<CreationAccess | null>(null);
 
   useEffect(() => {
+    api<CreationAccess>('/me/course-creation').then(setAccess).catch(() => setAccess(null));
     api<GroupItem[]>('/me/groups')
       .then(setGroups)
       .catch((e) => setError({ message: e.message, auth: e instanceof ApiError && e.status === 401 }));
   }, []);
 
   return (
-    <AppShell title="Mis cursos" actions={groups && <button onClick={() => setCreating(true)} className={buttonPrimary}>+ Crear curso</button>}>
+    <AppShell title="Mis cursos" actions={groups && access?.allowed && <button onClick={() => setCreating(true)} className={buttonPrimary}>+ Crear curso</button>}>
       {creating && <CreateGroupDialog onClose={() => setCreating(false)} />}
       {error && (
         <Notice tone="error">
@@ -37,7 +46,16 @@ export default function CursosPage() {
         </Notice>
       )}
       {!groups && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
-      {groups?.length === 0 && <Notice>Aún no perteneces a ningún curso. Pide una invitación a la tesorería de tu curso, o crea uno si eres de la directiva.</Notice>}
+      {groups?.length === 0 && (
+        <Notice>
+          {access?.allowed
+            ? 'Aún no perteneces a ningún curso. Crea uno con «+ Crear curso», o pide una invitación a la tesorería de tu curso.'
+            : 'Aún no perteneces a ningún curso. Pide una invitación a la tesorería de tu curso. Si eres de la directiva y quieres crear uno, pide acceso al equipo de Colectia.'}
+        </Notice>
+      )}
+      {groups && groups.length > 0 && access?.reason === 'LIMIT_REACHED' && (
+        <Notice>Ya creaste {access.used} {access.used === 1 ? 'curso' : 'cursos'}, el máximo de tu cuenta.</Notice>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
         {groups?.map((g) => (
           <Card key={g.id} className="flex flex-col gap-gutter-sm">

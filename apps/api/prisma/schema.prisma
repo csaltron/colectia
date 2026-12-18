@@ -126,6 +126,8 @@ model Group {
   name             String // p. ej. "3° Básico A"
   /// Recordatorios automáticos de cuotas por correo. Opt-in de tesorería.
   remindersEnabled Boolean       @default(false)
+  /// Quién lo creó. Cuenta para el tope de cursos por cuenta (M-18). Null en cursos antiguos sin registro.
+  createdById      String?
   createdAt        DateTime      @default(now())
   periods          Period[]
   memberships      Membership[]
@@ -134,6 +136,8 @@ model Group {
   categories       Category[]
   auditLogs        AuditLog[]
   reminders        ReminderLog[]
+
+  @@index([createdById])
 }
 
 model Period {
@@ -405,4 +409,31 @@ model ReminderLog {
   sentAt     DateTime @default(now())
 
   @@index([familyId, sentAt])
+}
+
+/// Contador del límite de solicitudes por IP. Vive en la base para que sobreviva a los
+/// redespliegues y lo compartan todas las instancias de Cloud Run.
+model RateLimitHit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+/// Permiso para crear cursos (M-18). Hoy lo otorga un administrador de la plataforma
+/// (source "manual"); más adelante podrá venir de un plan de suscripción (source "plan").
+/// Se revoca marcando revokedAt, para conservar el historial.
+model CourseCreatorGrant {
+  id          String    @id @default(cuid())
+  email       String
+  /// Tope de cursos que la cuenta puede crear. Null = sin tope.
+  maxGroups   Int?
+  source      String    @default("manual")
+  note        String?
+  grantedById String?
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@index([email, revokedAt])
 }

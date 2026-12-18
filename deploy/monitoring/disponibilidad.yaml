@@ -1,0 +1,24 @@
+# El chequeo de disponibilidad falla desde 2 o más regiones durante 10 minutos.
+# UPTIME_CHECK_ID se reemplaza con el id que entrega `gcloud monitoring uptime create`.
+displayName: "Colectia: la app no responde"
+combiner: OR
+conditions:
+- displayName: "Chequeo /api/health falla"
+  conditionThreshold:
+    filter: >-
+      resource.type="uptime_url"
+      AND metric.type="monitoring.googleapis.com/uptime_check/check_passed"
+      AND metric.labels.check_id="UPTIME_CHECK_ID"
+    aggregations:
+    - alignmentPeriod: 1200s
+      perSeriesAligner: ALIGN_NEXT_OLDER
+      crossSeriesReducer: REDUCE_COUNT_FALSE
+      groupByFields: [resource.labels.host]
+    comparison: COMPARISON_GT
+    thresholdValue: 1
+    duration: 600s
+alertStrategy:
+  autoClose: 86400s
+documentation:
+  content: "La web, la API o la base no responden. /api/health pasa por las tres. Guía: deploy/README.md §12."
+  mimeType: text/markdown

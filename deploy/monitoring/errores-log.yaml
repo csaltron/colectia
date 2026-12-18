@@ -1,0 +1,18 @@
+# Alerta por cualquier error registrado (severity >= ERROR) en la API o la web.
+# Cubre lo mismo que Error Reporting, pero avisa aunque el error ya se haya visto antes.
+displayName: "Colectia: errores en los registros"
+combiner: OR
+conditions:
+- displayName: "Línea con severity >= ERROR"
+  conditionMatchedLog:
+    filter: >-
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name=("colectia-api" OR "colectia-web")
+      AND severity>=ERROR
+alertStrategy:
+  notificationRateLimit:
+    period: 1800s
+  autoClose: 86400s
+documentation:
+  content: "Revisa Error Reporting y los registros del servicio. Guía: deploy/README.md §12."
+  mimeType: text/markdown

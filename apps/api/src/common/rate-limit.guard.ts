@@ -1,6 +1,7 @@
-import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable, Logger, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 export interface RateLimit {
   /** Nombre del cubo, para que cada endpoint cuente por separado. */
@@ -12,36 +13,58 @@ export interface RateLimit {
 const RATE_LIMIT = 'rateLimit';
 export const Limit = (limit: RateLimit) => SetMetadata(RATE_LIMIT, limit);
 
+/** Solo pruebas e2e: los archivos corren en paralelo desde la misma IP. Nunca en producción. */
+function rateLimitDisabled(): boolean {
+  return process.env.RATE_LIMIT_DISABLED === 'true' && process.env.NODE_ENV !== 'production';
+}
+
+/** Cada cuánto, como máximo, una instancia borra contadores vencidos. */
+const SWEEP_EVERY_MS = 10 * 60 * 1000;
+
 /**
- * Límite por IP en memoria, por instancia. Es una primera barrera contra abuso de los
- * endpoints públicos; el límite por correo en AuthService es el que vale entre instancias.
+ * Límite por IP guardado en Postgres. Un solo UPSERT atómico por solicitud: si la ventana
+ * venció, el contador vuelve a 1; si no, suma 1. Así el límite sobrevive a los
+ * redespliegues y es el mismo para todas las instancias. Solo aplica a los endpoints
+ * marcados con @Limit (públicos o sensibles), no a cada solicitud de la app.
  */
 @Injectable()
 export class RateLimitGuard implements CanActivate {
-  private readonly hits = new Map<string, { count: number; resetAt: number }>();
+  private readonly logger = new Logger(RateLimitGuard.name);
+  private lastSweep = 0;
 
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const limit = this.reflector.get<RateLimit | undefined>(RATE_LIMIT, context.getHandler());
-    if (!limit) return true;
+    if (!limit || rateLimitDisabled()) return true;
     const req = context.switchToHttp().getRequest<Request>();
     const key = `${limit.bucket}:${req.ip ?? 'unknown'}`;
-    const now = Date.now();
-    if (this.hits.size > 10_000) this.sweep(now);
-    const entry = this.hits.get(key);
-    if (!entry || entry.resetAt <= now) {
-      this.hits.set(key, { count: 1, resetAt: now + limit.windowMs });
-      return true;
-    }
-    entry.count += 1;
-    if (entry.count > limit.max) {
+    const now = new Date();
+    const resetAt = new Date(now.getTime() + limit.windowMs);
+
+    const rows = await this.prisma.$queryRaw<{ count: number }[]>`
+      INSERT INTO "RateLimitHit" ("key", "count", "resetAt") VALUES (${key}, 1, ${resetAt})
+      ON CONFLICT ("key") DO UPDATE SET
+        "count"   = CASE WHEN "RateLimitHit"."resetAt" <= ${now} THEN 1 ELSE "RateLimitHit"."count" + 1 END,
+        "resetAt" = CASE WHEN "RateLimitHit"."resetAt" <= ${now} THEN ${resetAt} ELSE "RateLimitHit"."resetAt" END
+      RETURNING "count"`;
+
+    this.maybeSweep(now);
+    if (rows[0].count > limit.max) {
       throw new HttpException('Demasiados intentos. Espera unos minutos y vuelve a intentar.', HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
   }
 
-  private sweep(now: number) {
-    for (const [k, v] of this.hits) if (v.resetAt <= now) this.hits.delete(k);
+  /** Limpieza ocasional, fuera del camino de la respuesta. */
+  private maybeSweep(now: Date) {
+    if (now.getTime() - this.lastSweep < SWEEP_EVERY_MS) return;
+    this.lastSweep = now.getTime();
+    this.prisma.rateLimitHit
+      .deleteMany({ where: { resetAt: { lt: now } } })
+      .catch((e: unknown) => this.logger.warn(`No se pudieron limpiar contadores vencidos: ${String(e)}`));
   }
 }

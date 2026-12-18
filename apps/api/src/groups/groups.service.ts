@@ -6,6 +6,7 @@ import { Mailer } from '../mail/mailer.js';
 import { invitationEmail } from '../mail/templates.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { PlatformService } from '../platform/platform.service.js';
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -21,14 +22,22 @@ export class GroupsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailer: Mailer,
+    private readonly platform: PlatformService,
   ) {}
 
-  /** Crea organización, establecimiento, curso y primer período; quien lo crea queda como administrador. */
-  async createGroup(userId: string, input: CreateGroupInput) {
+  /**
+   * Crea organización, establecimiento, curso y primer período; quien lo crea queda como administrador.
+   * Solo cuentas habilitadas (M-18). El tope se revisa en la misma transacción, con un candado
+   * por cuenta para que dos creaciones simultáneas no pasen el tope.
+   */
+  async createGroup(user: { id: string; email: string }, input: CreateGroupInput) {
+    const userId = user.id;
     return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'group.create:' + userId}))`;
+      await this.platform.assertCanCreateGroup(user, tx);
       const org = await tx.organization.create({ data: { name: input.schoolName } });
       const school = await tx.school.create({ data: { organizationId: org.id, name: input.schoolName, commune: input.commune } });
-      const group = await tx.group.create({ data: { schoolId: school.id, name: input.groupName } });
+      const group = await tx.group.create({ data: { schoolId: school.id, name: input.groupName, createdById: userId } });
       const period = await tx.period.create({ data: { groupId: group.id, year: input.year, openingBalance: input.openingBalance } });
       await tx.membership.create({ data: { userId, groupId: group.id, role: 'ADMIN' } });
       for (const type of ['INCOME', 'EXPENSE'] as const) {

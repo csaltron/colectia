@@ -32,6 +32,7 @@ function MenuIcon({ path }: { path: string }) {
 /** Usuario conectado en la cabecera, con un menú al estilo LinkedIn: tarjeta de la cuenta, accesos y Cerrar sesión al final. */
 export function UserMenu() {
   const [me, setMe] = useState<Me | null>(null);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -39,6 +40,7 @@ export function UserMenu() {
 
   useEffect(() => {
     api<Me>('/auth/me').then(setMe).catch(() => setMe(null));
+    api<{ isPlatformAdmin: boolean }>('/me/course-creation').then((a) => setPlatformAdmin(a.isPlatformAdmin)).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -96,6 +98,12 @@ export function UserMenu() {
               <MenuIcon path="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />
               Editar mi nombre
             </button>
+            {platformAdmin && (
+              <Link role="menuitem" href="/plataforma" onClick={() => setOpen(false)} className={itemClass}>
+                <MenuIcon path="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" />
+                Administrar Colectia
+              </Link>
+            )}
             <Link role="menuitem" href="/ayuda" onClick={() => setOpen(false)} className={itemClass}>
               <MenuIcon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" />
               Ayuda

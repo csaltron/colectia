@@ -1,4 +1,4 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { RateLimitGuard } from './common/rate-limit.guard.js';
 import { MailModule } from './mail/mail.module.js';
@@ -10,19 +10,29 @@ import { ReceiptsModule } from './receipts/receipts.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { RemindersModule } from './reminders/reminders.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { PrismaService } from './prisma/prisma.service.js';
 import { AuditModule } from './audit/audit.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 
 @Controller()
 class HealthController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Lo usa el chequeo de disponibilidad (deploy/README.md §12): revisa también la base. */
   @Get('health')
-  health() {
+  async health() {
+    try {
+      await this.prisma.$queryRaw`SELECT 1`;
+    } catch {
+      throw new ServiceUnavailableException({ ok: false, db: false });
+    }
     return { ok: true };
   }
 }
 
 // Sin telemetría de terceros: la app trata datos de familias (Ley 19.628 / 21.719).
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, AccessModule, FinanceModule, GroupsModule, ReceiptsModule, ReportsModule, RemindersModule, AuditModule],
+  imports: [PrismaModule, MailModule, AuthModule, AccessModule, FinanceModule, GroupsModule, ReceiptsModule, ReportsModule, RemindersModule, AuditModule, PlatformModule],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
 })

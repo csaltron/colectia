@@ -1,0 +1,24 @@
+# Más de 3 respuestas 5xx en 5 minutos en cualquiera de los dos servicios.
+displayName: "Colectia: respuestas 5xx"
+combiner: OR
+conditions:
+- displayName: "5xx en Cloud Run"
+  conditionThreshold:
+    filter: >-
+      resource.type="cloud_run_revision"
+      AND resource.labels.service_name=("colectia-api" OR "colectia-web")
+      AND metric.type="run.googleapis.com/request_count"
+      AND metric.labels.response_code_class="5xx"
+    aggregations:
+    - alignmentPeriod: 300s
+      perSeriesAligner: ALIGN_SUM
+      crossSeriesReducer: REDUCE_SUM
+      groupByFields: [resource.labels.service_name]
+    comparison: COMPARISON_GT
+    thresholdValue: 3
+    duration: 0s
+alertStrategy:
+  autoClose: 86400s
+documentation:
+  content: "Revisa los registros del servicio que falla. Guía: deploy/README.md §12."
+  mimeType: text/markdown

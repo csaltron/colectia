@@ -32,7 +32,7 @@ export class GroupsController {
   @Post('groups')
   @UseGuards(SessionGuard)
   create(@CurrentUser() user: AuthUser, @Body() body: unknown) {
-    return this.groups.createGroup(user.id, parseBody(createGroupSchema, body));
+    return this.groups.createGroup(user, parseBody(createGroupSchema, body));
   }
 
   @Post('groups/:groupId/periods')
