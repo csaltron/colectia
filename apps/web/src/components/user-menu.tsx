@@ -18,7 +18,7 @@ function initials(me: Me) {
 }
 
 /** Usuario conectado en la cabecera, con su correo y la opción de cerrar sesión. */
-export function UserMenu({ links = [] }: { links?: { href: string; label: string; active?: boolean }[] }) {
+export function UserMenu() {
   const [me, setMe] = useState<Me | null>(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -74,11 +74,6 @@ export function UserMenu({ links = [] }: { links?: { href: string; label: string
           <button role="menuitem" type="button" onClick={() => { setOpen(false); setEditing(true); }} className="text-left px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">
             Editar mi nombre
           </button>
-          {links.map((l) => (
-            <a key={l.href} role="menuitem" href={l.href} aria-current={l.active ? 'page' : undefined} className={`px-2 py-2 rounded-md text-body-md hover:bg-surface-container-low ${l.active ? 'text-primary' : 'text-on-surface'}`}>
-              {l.label}
-            </a>
-          ))}
           <a role="menuitem" href="/cursos" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Mis cursos</a>
           <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-2 rounded-md text-body-md text-error hover:bg-error-container/40">
             Cerrar sesión

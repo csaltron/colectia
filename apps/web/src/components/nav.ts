@@ -4,7 +4,7 @@ export type Section = 'resumen' | 'actividades' | 'rendicion' | 'miembros' | 'bi
 
 /** Enlaces de la barra lateral de un curso según rol. */
 export function groupLinks(groupId: string, periodId: string | undefined, roles: Role[], active: Section) {
-  const links: { href: string; label: string; active?: boolean; menu?: boolean }[] = [];
+  const links: { href: string; label: string; active?: boolean }[] = [];
   if (periodId) {
     links.push({ href: `/g/${groupId}/p/${periodId}`, label: 'Resumen financiero', active: active === 'resumen' });
     links.push({ href: `/g/${groupId}/p/${periodId}/actividades`, label: 'Actividades', active: active === 'actividades' });
@@ -14,7 +14,7 @@ export function groupLinks(groupId: string, periodId: string | undefined, roles:
     links.push({ href: `/g/${groupId}/miembros`, label: 'Miembros y familias', active: active === 'miembros' });
   }
   if (can(roles, Permission.AUDIT_READ)) {
-    links.push({ href: `/g/${groupId}/bitacora`, label: 'Bitácora', active: active === 'bitacora', menu: true });
+    links.push({ href: `/g/${groupId}/bitacora`, label: 'Bitácora', active: active === 'bitacora' });
   }
   return links;
 }
