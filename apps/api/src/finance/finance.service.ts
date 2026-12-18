@@ -67,8 +67,13 @@ export class FinanceService {
     });
   }
 
-  listMovements(periodId: string) {
-    return this.prisma.movement.findMany({
+  /**
+   * Movimientos del período. La familia de un pago se deriva de su cuota y solo se muestra
+   * a quien ve los aportes de todas las familias (admin, tesorería, directiva); el apoderado
+   * la ve solo en los pagos de su propia familia. Así nadie sabe quién pagó y quién no.
+   */
+  async listMovements(periodId: string, visibleFamilies: 'all' | string[]) {
+    const rows = await this.prisma.movement.findMany({
       where: { periodId },
       orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
       include: {
@@ -76,7 +81,13 @@ export class FinanceService {
         activity: { select: { id: true, name: true } },
         receipts: { select: { id: true, fileName: true } },
         paymentReport: { select: { id: true } },
+        contribution: { select: { familyId: true, family: { select: { id: true, displayName: true } } } },
       },
+    });
+    return rows.map(({ contribution, ...m }) => {
+      const family = contribution?.family ?? null;
+      const visible = family && (visibleFamilies === 'all' || visibleFamilies.includes(family.id));
+      return { ...m, family: visible ? family : null };
     });
   }
 

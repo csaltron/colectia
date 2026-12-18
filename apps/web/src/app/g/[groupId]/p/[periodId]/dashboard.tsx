@@ -53,6 +53,8 @@ interface Movement {
   voidReason: string | null;
   category: { name: string } | null;
   activity: { id: string; name: string } | null;
+  /** Familia del pago (solo visible para la directiva, o para el apoderado si es la suya). */
+  family: { id: string; displayName: string } | null;
   receipts: { id: string; fileName: string }[];
   paymentReport: { id: string } | null;
 }
@@ -334,6 +336,7 @@ function Content({
                     <td className={`${td} text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
                     <td className={`${td} text-on-surface`}>
                       <span className={voided ? 'line-through text-on-surface-variant' : ''}>{x.description}</span>
+                      {x.family && <span className="block text-label-sm font-normal text-on-surface-variant">{x.family.displayName}</span>}
                       {x.activity && (
                         <a
                           href={`/g/${groupId}/p/${periodId}/actividades`}
@@ -796,6 +799,7 @@ function useMovementFilters(m: Movement[]) {
   const [kind, setKind] = useState<MovementKind>('all');
   const [category, setCategory] = useState('');
   const [activity, setActivity] = useState('');
+  const [family, setFamily] = useState('');
   const [sort, setSort] = useState<MovementSort>('date-desc');
   const [since] = useState(() => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const months = useMemo(() => [...new Set(m.map((x) => x.occurredOn.slice(0, 7)))].sort().reverse(), [m]);
@@ -805,13 +809,19 @@ function useMovementFilters(m: Movement[]) {
     for (const x of m) if (x.activity) map.set(x.activity.id, x.activity.name);
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [m]);
+  const families = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const x of m) if (x.family) map.set(x.family.id, x.family.displayName);
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+  }, [m]);
   const rows = useMemo(() => {
     const out = m.filter(
       (x) =>
         (range === 'all' || (range === 'month' ? !month || x.occurredOn.startsWith(month) : x.occurredOn.slice(0, 10) >= since)) &&
         (kind === 'all' || x.type === kind) &&
         (!category || categoryOf(x) === category) &&
-        (!activity || (activity === 'any' ? !!x.activity : x.activity?.id === activity)),
+        (!activity || (activity === 'any' ? !!x.activity : x.activity?.id === activity)) &&
+        (!family || x.family?.id === family),
     );
     const cmp: Record<MovementSort, (a: Movement, b: Movement) => number> = {
       'date-desc': (a, b) => b.occurredOn.localeCompare(a.occurredOn),
@@ -820,12 +830,12 @@ function useMovementFilters(m: Movement[]) {
       'amount-asc': (a, b) => a.amount - b.amount,
     };
     return [...out].sort(cmp[sort]);
-  }, [m, range, month, kind, category, activity, sort, since]);
+  }, [m, range, month, kind, category, activity, family, sort, since]);
   const confirmed = rows.filter((x) => x.status === 'CONFIRMED');
   const income = confirmed.filter((x) => x.type === 'INCOME').reduce((a, x) => a + x.amount, 0);
   const expense = confirmed.filter((x) => x.type === 'EXPENSE').reduce((a, x) => a + x.amount, 0);
-  const filtered = range !== 'all' || kind !== 'all' || !!category || !!activity;
-  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, activity, setActivity, activities, sort, setSort, rows, income, expense, filtered };
+  const filtered = range !== 'all' || kind !== 'all' || !!category || !!activity || !!family;
+  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, activity, setActivity, activities, family, setFamily, families, sort, setSort, rows, income, expense, filtered };
 }
 
 function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
@@ -882,6 +892,14 @@ function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
           <option value="">Todas las actividades</option>
           <option value="any">Solo con actividad</option>
           {f.activities.map(([id, name]) => (
+            <option key={id} value={id}>{name}</option>
+          ))}
+        </select>
+      )}
+      {f.families.length > 1 && (
+        <select aria-label="Filtrar por familia" value={f.family} onChange={(e) => f.setFamily(e.target.value)} className={`${inputClass} md:w-52`}>
+          <option value="">Todas las familias</option>
+          {f.families.map(([id, name]) => (
             <option key={id} value={id}>{name}</option>
           ))}
         </select>

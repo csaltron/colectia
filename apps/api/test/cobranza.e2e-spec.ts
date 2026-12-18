@@ -59,6 +59,21 @@ describe('Cobranza (e2e)', () => {
     await app.close();
   });
 
+  it('familia en los pagos: la directiva ve todas, el apoderado solo la suya', async () => {
+    const year = 2033;
+    const s = await setup(year);
+    for (const c of [s.own, s.other]) {
+      await http().post(`/groups/${s.groupId}/movements`).set('Cookie', s.tCookie)
+        .send({ periodId: s.periodId, type: 'INCOME', amount: 10_000, occurredOn: `${year}-03-10`, description: 'Transferencia', contributionId: c.id }).expect(201);
+    }
+    type Row = { contributionId: string | null; family: { displayName: string } | null };
+    const staff = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.tCookie).expect(200)).body as Row[];
+    expect(staff.map((m) => m.family?.displayName).sort()).toEqual(['Familia Dos', 'Familia Uno']);
+    const guardian = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.gCookie).expect(200)).body as Row[];
+    expect(guardian.find((m) => m.contributionId === s.own.id)?.family?.displayName).toBe('Familia Uno');
+    expect(guardian.find((m) => m.contributionId === s.other.id)?.family).toBeNull();
+  });
+
   it('recordatorios: opt-in, solo la deuda propia y cadencia por familia', async () => {
     const year = 2030;
     const s = await setup(year);
