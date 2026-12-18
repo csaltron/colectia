@@ -82,7 +82,6 @@ export function AuditLogView({ groupId }: { groupId: string }) {
   );
 
   useEffect(() => {
-    setEntries(null);
     fetchPage()
       .then((p) => {
         setEntries(p.entries);
