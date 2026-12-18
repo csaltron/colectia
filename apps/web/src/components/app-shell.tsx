@@ -10,7 +10,8 @@ export interface ShellContext {
   schoolName?: string;
   year?: number;
   /** Enlaces del curso en la barra lateral; `active` marca la página actual. */
-  links?: { href: string; label: string; active?: boolean }[];
+  /** Enlaces del curso. `tool` marca herramientas de control (bitácora): van al final y separadas. */
+  links?: { href: string; label: string; active?: boolean; tool?: boolean }[];
 }
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -87,7 +88,7 @@ export function AppShell({
           />
         )}
         <nav aria-label="Navegación principal" className="flex flex-col gap-1">
-          {context?.links?.map((l) => (
+          {context?.links?.filter((l) => !l.tool).map((l) => (
             <Link
               key={l.href}
               href={l.href}
@@ -97,6 +98,24 @@ export function AppShell({
               {l.label}
             </Link>
           ))}
+          {context?.links?.some((l) => l.tool) && (
+            <div className="mt-gutter-sm pt-gutter-sm border-t border-outline-variant/60 flex flex-col gap-1">
+              <span className="px-3 pb-1 text-label-sm font-normal text-on-surface-variant uppercase tracking-wide">Control</span>
+              {context.links.filter((l) => l.tool).map((l) => (
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  aria-current={l.active ? 'page' : undefined}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-full text-body-md transition-colors duration-[120ms] ${l.active ? 'bg-surface-container-high text-on-surface' : 'text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface'}`}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    {ICONS[l.label]}
+                  </svg>
+                  {l.label}
+                </Link>
+              ))}
+            </div>
+          )}
           {!context?.groupId && (
             <Link href="/cursos" aria-current="page" className="px-3 py-2.5 rounded-full text-label-lg bg-primary-container text-on-primary-container">
               Mis cursos
