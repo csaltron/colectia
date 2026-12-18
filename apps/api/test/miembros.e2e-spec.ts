@@ -106,4 +106,30 @@ describe('Miembros y familias (e2e)', () => {
     expect((await http().get('/auth/me').set('Cookie', c2).expect(200)).body.preferences).toEqual({ activitiesView: 'list' });
     await http().post('/auth/me/preferences').send({ activitiesView: 'cards' }).expect(401);
   });
+  it('un correo no puede quedar dos veces como apoderado ni en dos familias del mismo curso', async () => {
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const aEmail = `adm-dup-${stamp}@e2e.cl`;
+    await prisma.user.create({ data: { email: aEmail } });
+    const a = await login(aEmail);
+    const { groupId } = (await http().post('/groups').set('Cookie', a).send({ schoolName: 'Colegio Dup', groupName: '8° Básico A', year: 2034 }).expect(201)).body;
+    const rojas = (await http().post(`/groups/${groupId}/families`).set('Cookie', a).send({ displayName: 'rojas' }).expect(201)).body;
+    const vera = (await http().post(`/groups/${groupId}/families`).set('Cookie', a).send({ displayName: 'vera' }).expect(201)).body;
+
+    const gEmail = `apo-dup-${stamp}@e2e.cl`;
+    const gUser = await prisma.user.create({ data: { email: gEmail } });
+    await prisma.membership.create({ data: { userId: gUser.id, groupId, role: 'GUARDIAN', familyId: rojas.id } });
+
+    const same = await http().post(`/groups/${groupId}/invitations`).set('Cookie', a).send({ email: gEmail.toUpperCase(), role: 'GUARDIAN', familyId: rojas.id }).expect(409);
+    expect(same.body.message).toBe(`Familia Rojas ya tiene a ese apoderado (${gEmail}).`);
+    const other = await http().post(`/groups/${groupId}/invitations`).set('Cookie', a).send({ email: gEmail, role: 'GUARDIAN', familyId: vera.id }).expect(409);
+    expect(other.body.message).toContain('ya es apoderado de Familia Rojas');
+
+    // Una invitación antigua a otra familia no mueve al apoderado al aceptarla.
+    const token = `old-inv-${stamp}-xxxxxxxxxxxxxxxx`;
+    await prisma.invitation.create({ data: { groupId, email: gEmail, role: 'GUARDIAN', familyId: vera.id, tokenHash: hashToken(token), invitedById: gUser.id, expiresAt: new Date(Date.now() + 60_000) } });
+    const accepted = await http().post('/invitations/accept').send({ token, name: 'Apoderado Dup', acceptPrivacy: true });
+    expect(accepted.status).toBe(409);
+    const m = await prisma.membership.findFirstOrThrow({ where: { userId: gUser.id, groupId } });
+    expect(m.familyId).toBe(rojas.id);
+  });
 });
