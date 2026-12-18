@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  addPlanFamiliesSchema,
   can,
   closePeriodSchema,
   createActivitySchema,
@@ -69,6 +70,25 @@ export class FinanceController {
     await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
     await this.finance.getPeriod(groupId, periodId);
     return this.finance.listPlans(periodId);
+  }
+
+  @Get('periods/:periodId/plans-missing-families')
+  async plansMissingFamilies(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    await this.finance.getPeriod(groupId, periodId);
+    return this.finance.plansMissingFamilies(groupId, periodId);
+  }
+
+  @Get('contribution-plans/:planId/missing-families')
+  async planMissingFamilies(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('planId') planId: string) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    return this.finance.planMissingFamilies(groupId, planId);
+  }
+
+  @Post('contribution-plans/:planId/families')
+  async addPlanFamilies(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('planId') planId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    return this.finance.addPlanFamilies(groupId, user.id, planId, parseBody(addPlanFamiliesSchema, body));
   }
 
   @Post('contribution-plans/:planId/void')
