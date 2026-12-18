@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice } from '@/components/ui';
@@ -74,6 +75,7 @@ export function UserMenu() {
           <button role="menuitem" type="button" onClick={() => { setOpen(false); setEditing(true); }} className="text-left px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">
             Editar mi nombre
           </button>
+          <Link role="menuitem" href="/ayuda" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Ayuda</Link>
           <a role="menuitem" href="/cursos" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Mis cursos</a>
           <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-2 rounded-md text-body-md text-error hover:bg-error-container/40">
             Cerrar sesión
