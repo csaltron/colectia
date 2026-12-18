@@ -63,8 +63,25 @@ export class PlatformService implements OnModuleInit {
     if (!access.allowed) throw new ForbiddenException(CourseCreationDenialMessage[access.reason!]);
   }
 
-  listGrants() {
-    return this.prisma.courseCreatorGrant.findMany({ where: { revokedAt: null }, orderBy: { createdAt: 'desc' } });
+  /** Permisos vigentes con nombre, cursos creados y último ingreso de cada cuenta (M-37). */
+  async listGrants() {
+    const grants = await this.prisma.courseCreatorGrant.findMany({ where: { revokedAt: null }, orderBy: { createdAt: 'desc' } });
+    const users = await this.prisma.user.findMany({
+      where: { email: { in: grants.map((g) => g.email) } },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        sessions: { select: { createdAt: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    const counts = await this.prisma.group.groupBy({ by: ['createdById'], where: { createdById: { in: users.map((u) => u.id) } }, _count: true });
+    const used = new Map(counts.map((c) => [c.createdById, c._count]));
+    const byEmail = new Map(users.map((u) => [u.email, u]));
+    return grants.map((g) => {
+      const u = byEmail.get(g.email);
+      return { ...g, name: u?.name ?? null, used: u ? (used.get(u.id) ?? 0) : 0, lastAccess: u?.sessions[0]?.createdAt ?? null };
+    });
   }
 
   async grant(by: { id: string; email: string }, input: { email: string; maxGroups: number | null; note?: string }) {
