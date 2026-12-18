@@ -437,3 +437,17 @@ model CourseCreatorGrant {
 
   @@index([email, revokedAt])
 }
+
+/// Historial de la administración de la plataforma (M-39): quién hizo qué y por qué.
+/// Solo lo ve la administración de Colectia; los cursos ven la acción firmada por "Colectia".
+model PlatformAuditLog {
+  id         String   @id @default(cuid())
+  actorEmail String
+  action     String
+  groupId    String?
+  reason     String?
+  data       Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

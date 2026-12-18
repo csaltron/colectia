@@ -5,6 +5,8 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { GroupsService } from '../src/groups/groups.service.js';
+import { PlatformService, SUPPORT_ACTOR_ID } from '../src/platform/platform.service.js';
 
 describe('Quién crea cursos (e2e)', () => {
   let app: INestApplication;
@@ -70,5 +72,36 @@ describe('Quién crea cursos (e2e)', () => {
     await http().delete(`/platform/creators/${grant.id}`).set('Cookie', a).expect(404);
     expect((await http().get('/me/course-creation').set('Cookie', d).expect(200)).body).toMatchObject({ allowed: false, reason: 'NOT_AUTHORIZED' });
     expect((await http().get('/me/groups').set('Cookie', d).expect(200)).body).toHaveLength(1);
+  });
+
+  it('la plataforma lista cursos solo con datos de operación, y el soporte firma como Colectia', async () => {
+    const a = await login(admin);
+    const owner = `dueno-${run}@e2e.cl`;
+    await http().post('/platform/creators').set('Cookie', a).send({ email: owner }).expect(201);
+    const o = await login(owner);
+    const { groupId } = (await http().post('/groups').set('Cookie', o).send(course(5)).expect(201)).body;
+
+    const list = (await http().get('/platform/groups').set('Cookie', a).expect(200)).body as Record<string, unknown>[];
+    const row = list.find((g) => g.id === groupId)!;
+    expect(row).toMatchObject({ name: '5° Básico CC', school: 'Colegio CC', families: 0, members: 1, period: { year: 2040, status: 'OPEN' } });
+    expect(row.creator).toMatchObject({ email: owner });
+    expect(row.admins).toEqual([{ email: owner, name: null }]);
+    // Nada financiero en la respuesta.
+    expect(JSON.stringify(row)).not.toMatch(/amount|balance|movement|openingBalance/i);
+    // El admin de plataforma no es miembro ni ve el curso.
+    await http().get(`/groups/${groupId}/admin`).set('Cookie', a).expect(403);
+    await http().get('/platform/groups').set('Cookie', o).expect(403);
+
+    // Procedimiento de soporte (lo que hace el script): invitación firmada por Colectia.
+    const nuevo = `nuevo-admin-${run}@e2e.cl`;
+    const inv = await app.get(GroupsService).invite(groupId, SUPPORT_ACTOR_ID, nuevo, 'ADMIN');
+    await app.get(PlatformService).record(admin, 'support.invite_admin', { groupId, reason: 'El admin anterior dejó el curso', data: { email: nuevo } });
+    const log = (await http().get(`/groups/${groupId}/audit`).set('Cookie', o).expect(200)).body;
+    const entry = log.entries.find((i: { action: string }) => i.action === 'invitation.create');
+    expect(entry.actor).toMatchObject({ id: SUPPORT_ACTOR_ID, name: 'Colectia' });
+    expect(JSON.stringify(log)).not.toContain(admin);
+    const p = await prisma.platformAuditLog.findFirstOrThrow({ where: { groupId, action: 'support.invite_admin' } });
+    expect(p).toMatchObject({ actorEmail: admin, reason: 'El admin anterior dejó el curso' });
+    expect(inv.id).toBeTruthy();
   });
 });

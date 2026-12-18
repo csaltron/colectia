@@ -26,7 +26,8 @@
     "prisma:deploy": "prisma migrate deploy",
     "prisma:seed": "prisma db seed",
     "postinstall": "prisma generate",
-    "prisma:reset": "prisma migrate reset --force"
+    "prisma:reset": "prisma migrate reset --force",
+    "support:invite-admin": "node dist/support/invite-admin.js"
   },
   "dependencies": {
     "@colectia/domain": "workspace:*",

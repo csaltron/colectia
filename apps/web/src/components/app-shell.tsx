@@ -21,9 +21,11 @@ const ICONS: Record<string, React.ReactNode> = {
   Rendición: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Zm0 0v5h5M9 13h6m-6 4h6" />,
   Bitácora: <path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4" />,
   'Mis cursos': <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
+  Cursos: <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
+  'Cuentas habilitadas': <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8-3 2 2 4-4" />,
 };
 
-const SHORT: Record<string, string> = { 'Miembros y familias': 'Miembros', 'Resumen financiero': 'Resumen', 'Mis cursos': 'Cursos' };
+const SHORT: Record<string, string> = { 'Cuentas habilitadas': 'Cuentas', 'Miembros y familias': 'Miembros', 'Resumen financiero': 'Resumen', 'Mis cursos': 'Cursos' };
 
 /** Barra inferior en móvil (diseño Stitch del apoderado). Se oculta en escritorio. */
 function MobileNav({ links: all }: { links: { href: string; label: string; active?: boolean }[] }) {
@@ -117,7 +119,11 @@ export function AppShell({
             </div>
           )}
           {!context?.groupId && (
-            <Link href="/cursos" aria-current="page" className="px-3 py-2.5 rounded-full text-label-lg bg-primary-container text-on-primary-container">
+            <Link
+              href="/cursos"
+              aria-current={context?.links ? undefined : 'page'}
+              className={`px-3 py-2.5 rounded-full text-label-lg ${context?.links ? 'mt-gutter-sm text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface' : 'bg-primary-container text-on-primary-container'}`}
+            >
               Mis cursos
             </Link>
           )}
