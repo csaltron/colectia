@@ -18,7 +18,18 @@ function initials(me: Me) {
   return ((parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '')).toUpperCase() || '?';
 }
 
-/** Usuario conectado en la cabecera, con su correo y la opción de cerrar sesión. */
+const itemClass =
+  'flex items-center gap-3 text-left px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low transition-colors duration-[120ms]';
+
+function MenuIcon({ path }: { path: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-on-surface-variant" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
+  );
+}
+
+/** Usuario conectado en la cabecera, con un menú al estilo LinkedIn: tarjeta de la cuenta, accesos y Cerrar sesión al final. */
 export function UserMenu() {
   const [me, setMe] = useState<Me | null>(null);
   const [open, setOpen] = useState(false);
@@ -66,18 +77,32 @@ export function UserMenu() {
         <span className="hidden sm:block max-w-40 truncate text-label-lg text-on-surface">{display}</span>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 mt-2 w-64 rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-card p-gutter-sm z-30 flex flex-col gap-1">
-          <div className="px-2 py-1.5">
-            {me.name && <p className="text-label-lg text-on-surface truncate">{me.name}</p>}
-            <p className="text-label-sm font-normal text-on-surface-variant truncate">{me.email}</p>
+        <div role="menu" className="absolute right-0 mt-2 w-72 rounded-xl border border-outline-variant/60 bg-surface-container-lowest shadow-card p-gutter-sm z-30 flex flex-col gap-gutter-sm">
+          <div className="flex items-center gap-3 rounded-lg border border-outline-variant/60 px-3 py-3">
+            <span aria-hidden className="h-11 w-11 shrink-0 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-lg">
+              {initials(me)}
+            </span>
+            <div className="min-w-0">
+              {me.name && <p className="text-label-lg text-on-surface truncate">{me.name}</p>}
+              <p className="text-label-sm font-normal text-on-surface-variant truncate">{me.email}</p>
+            </div>
+          </div>
+          <a role="menuitem" href="/cursos" className="flex items-center justify-between rounded-lg border border-outline-variant/60 px-3 py-2.5 text-label-lg text-on-surface hover:bg-surface-container-low transition-colors duration-[120ms]">
+            Mis cursos
+            <MenuIcon path="m9 6 6 6-6 6" />
+          </a>
+          <div className="flex flex-col">
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); setEditing(true); }} className={itemClass}>
+              <MenuIcon path="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />
+              Editar mi nombre
+            </button>
+            <Link role="menuitem" href="/ayuda" onClick={() => setOpen(false)} className={itemClass}>
+              <MenuIcon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" />
+              Ayuda
+            </Link>
           </div>
           <div className="border-t border-outline-variant/40" />
-          <button role="menuitem" type="button" onClick={() => { setOpen(false); setEditing(true); }} className="text-left px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">
-            Editar mi nombre
-          </button>
-          <Link role="menuitem" href="/ayuda" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Ayuda</Link>
-          <a role="menuitem" href="/cursos" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Mis cursos</a>
-          <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-2 rounded-md text-body-md text-error hover:bg-error-container/40">
+          <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-1.5 rounded-md text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error">
             Cerrar sesión
           </button>
         </div>
