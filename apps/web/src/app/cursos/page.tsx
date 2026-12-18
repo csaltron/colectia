@@ -28,6 +28,7 @@ export default function CursosPage() {
   const [error, setError] = useState<{ message: string; auth: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
   const [access, setAccess] = useState<CreationAccess | null>(null);
+  const [limitInfo, setLimitInfo] = useState(false);
 
   useEffect(() => {
     api<CreationAccess>('/me/course-creation').then(setAccess).catch(() => setAccess(null));
@@ -37,8 +38,9 @@ export default function CursosPage() {
   }, []);
 
   return (
-    <AppShell title="Mis cursos" actions={groups && access?.allowed && <button onClick={() => setCreating(true)} className={buttonPrimary}>+ Crear curso</button>}>
+    <AppShell title="Mis cursos" actions={groups && <CreateCourseAction access={access} onCreate={() => setCreating(true)} onLimit={() => setLimitInfo(true)} />}>
       {creating && <CreateGroupDialog onClose={() => setCreating(false)} />}
+      {limitInfo && access && <LimitDialog access={access} onClose={() => setLimitInfo(false)} />}
       {error && (
         <Notice tone="error">
           {error.auth ? 'Inicia sesión para continuar.' : error.message}{' '}
@@ -52,9 +54,6 @@ export default function CursosPage() {
             ? 'Aún no perteneces a ningún curso. Crea uno con «+ Crear curso», o pide una invitación a la tesorería de tu curso.'
             : 'Aún no perteneces a ningún curso. Pide una invitación a la tesorería de tu curso. Si eres de la directiva y quieres crear uno, pide acceso al equipo de Colectia.'}
         </Notice>
-      )}
-      {groups && groups.length > 0 && access?.reason === 'LIMIT_REACHED' && (
-        <Notice>Ya creaste {access.used} {access.used === 1 ? 'curso' : 'cursos'}, el máximo de tu cuenta.</Notice>
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
         {groups?.map((g) => (
@@ -80,6 +79,48 @@ export default function CursosPage() {
         ))}
       </div>
     </AppShell>
+  );
+}
+
+const cursos = (n: number) => `${n} ${n === 1 ? 'curso' : 'cursos'}`;
+
+/**
+ * El tope se informa donde está la acción, no con un aviso permanente:
+ * - sin permiso: no se muestra nada (la mayoría son apoderados);
+ * - con tope y cupo: el botón y, al lado, cuántos quedan;
+ * - tope alcanzado: el botón sigue visible pero atenuado y explica por qué al tocarlo.
+ */
+function CreateCourseAction({ access, onCreate, onLimit }: { access: CreationAccess | null; onCreate: () => void; onLimit: () => void }) {
+  if (!access || access.reason === 'NOT_AUTHORIZED') return null;
+  if (access.reason === 'LIMIT_REACHED') {
+    return (
+      <button type="button" onClick={onLimit} aria-disabled="true" title={`Usaste ${access.used} de ${access.limit}`} className={`${buttonSecondary} opacity-60`}>
+        + Crear curso
+      </button>
+    );
+  }
+  const left = access.limit === null ? null : access.limit - access.used;
+  return (
+    <div className="flex items-center gap-gutter-sm">
+      {left !== null && <span className="text-label-sm font-normal text-on-surface-variant">Te {left === 1 ? 'queda' : 'quedan'} {cursos(left)}</span>}
+      <button onClick={onCreate} className={buttonPrimary}>+ Crear curso</button>
+    </div>
+  );
+}
+
+function LimitDialog({ access, onClose }: { access: CreationAccess; onClose: () => void }) {
+  return (
+    <Dialog title="Llegaste a tu máximo de cursos" onClose={onClose}>
+      <div className="flex flex-col gap-gutter-md">
+        <p className="text-body-md text-on-surface">
+          Tu cuenta puede crear {cursos(access.limit ?? 0)} y ya {access.used === 1 ? 'creaste 1' : `creaste ${access.used}`}. Los cursos donde te invitan no cuentan.
+        </p>
+        <p className="text-body-md text-on-surface-variant">Si necesitas crear otro, pide más cupo al equipo de Colectia.</p>
+        <div className="flex justify-end">
+          <button type="button" onClick={onClose} className={buttonPrimary}>Entendido</button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
