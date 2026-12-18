@@ -31,7 +31,8 @@ gcloud config set project $PROJECT_ID
 
 ```bash
 gcloud services enable run.googleapis.com sqladmin.googleapis.com secretmanager.googleapis.com \
-  artifactregistry.googleapis.com cloudbuild.googleapis.com storage.googleapis.com
+  artifactregistry.googleapis.com cloudbuild.googleapis.com storage.googleapis.com \
+  monitoring.googleapis.com logging.googleapis.com clouderrorreporting.googleapis.com
 
 gcloud artifacts repositories create $REPO --repository-format=docker --location=$REGION
 
@@ -135,7 +136,12 @@ gcloud run services add-iam-policy-binding colectia-api --region=$REGION \
   --member=serviceAccount:$WEB_SA --role=roles/run.invoker
 ```
 
-> Pendiente en el código: hoy el proxy de la web no adjunta el token de identidad de Google. Hasta agregarlo, despliega la API con `--allow-unauthenticated`. La API ya exige sesión en cada endpoint sensible, pero cerrarla a nivel de red agrega una capa más.
+La web obtiene un token de identidad de Google del servidor de metadatos y lo envía en `X-Serverless-Authorization` (se activa con `API_IDENTITY_TOKEN=true`, ver §9). Cloud Run revisa ese encabezado antes de que la solicitud llegue a la API; cualquier llamada directa a la URL de la API sin token recibe 403. Compruébalo después de desplegar:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' "$(gcloud run services describe colectia-api --region=$REGION --format='value(status.url)')/health"   # 403
+curl -s https://URL_DE_LA_WEB/api/health   # {"ok":true}
+```
 
 ## 8b. Recordatorios diarios de cuotas
 
@@ -162,7 +168,7 @@ Sin `CRON_SECRET` el endpoint responde 404. Para probarlo: `gcloud scheduler job
 ```bash
 API_URL=$(gcloud run services describe colectia-api --region=$REGION --format='value(status.url)')
 gcloud run deploy colectia-web --image=$IMG/web:$TAG --region=$REGION \
-  --service-account=$WEB_SA --set-env-vars=API_INTERNAL_URL=$API_URL \
+  --service-account=$WEB_SA --set-env-vars=API_INTERNAL_URL=$API_URL,API_IDENTITY_TOKEN=true \
   --allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
 ```
 
@@ -223,8 +229,51 @@ Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TR
 
 - Entra con tu correo y crea el curso. Así se valida el envío del correo.
 - Sube un comprobante y ábrelo, para validar el bucket.
-- Restaura un respaldo en una instancia de prueba al menos una vez, antes de cargar datos reales.
-- Crea alertas en Cloud Monitoring para errores 5xx de los dos servicios y para el disco de Cloud SQL.
+- Crea las alertas de la §12 y provoca un error para ver que llega el correo.
+- Haz la prueba de restauración de la §13 antes de cargar datos reales.
+
+## 12. Monitoreo y alertas
+
+Sin servicios de terceros: los registros quedan en Cloud Logging del mismo proyecto. En Cloud Run la API escribe una línea JSON por evento con `severity`; los errores llevan la traza en `message`, que es el formato que [Error Reporting](https://docs.cloud.google.com/error-reporting/docs/formatting-error-messages) agrupa solo. `GET /health` de la API revisa también la base, y la web lo expone como `/api/health`, así un solo chequeo prueba web, API y base.
+
+```bash
+# 1. Canal de correo para las alertas
+gcloud beta monitoring channels create --display-name="Carlos" --type=email \
+  --channel-labels=email_address=TU_CORREO
+CANAL=$(gcloud beta monitoring channels list --filter='displayName="Carlos"' --format='value(name)')
+
+# 2. Chequeo de disponibilidad cada 5 minutos desde 3 regiones.
+#    HOST: el dominio (§10) o, antes de tenerlo, el host *.run.app de la web.
+gcloud monitoring uptime create colectia-health --resource-type=uptime-url \
+  --resource-labels=host=HOST,project_id=$PROJECT_ID \
+  --protocol=https --path=/api/health --period=5 --timeout=10 --status-codes=200 \
+  --regions=usa-oregon,usa-virginia,south-america
+CHECK_ID=$(gcloud monitoring uptime list-configs --filter='displayName="colectia-health"' --format='value(name.basename())')
+
+# 3. Alertas (archivos en deploy/monitoring/)
+sed "s/UPTIME_CHECK_ID/$CHECK_ID/" deploy/monitoring/disponibilidad.yaml > /tmp/disponibilidad.yaml
+for f in deploy/monitoring/errores-log.yaml deploy/monitoring/http-5xx.yaml deploy/monitoring/disco-sql.yaml /tmp/disponibilidad.yaml; do
+  gcloud monitoring policies create --policy-from-file=$f --notification-channels=$CANAL
+done
+```
+
+Qué avisa cada una: errores en los registros (máximo un correo cada 30 min), más de 3 respuestas 5xx en 5 minutos, la app sin responder 10 minutos desde 2 regiones, y el disco de la base sobre 80 %. Además, en la consola de Error Reporting activa "Configurar notificaciones" para recibir un correo cuando aparece un error nuevo.
+
+Para probarlo, detén la base unos minutos en un horario sin uso (`gcloud sql instances patch $SQL_INSTANCE --activation-policy=NEVER`, y luego `ALWAYS`): debe llegar la alerta de disponibilidad.
+
+## 13. Prueba de restauración de respaldo
+
+La copia de seguridad solo vale si se restauró alguna vez. `deploy/restore-test.sh` clona la base a un instante pasado con recuperación a un punto en el tiempo, calcula una huella (conteo y hash de ids e importes por tabla, `deploy/verify-restore.sql`) en producción y en la copia con el mismo corte, las compara y borra la copia.
+
+```bash
+export DB_PASS=...   # clave del usuario colectia (§3)
+deploy/restore-test.sh                       # corte: hace 30 minutos
+deploy/restore-test.sh 2027-02-10T15:00:00Z  # o un instante elegido
+```
+
+Necesita `psql` y [`cloud-sql-proxy`](https://docs.cloud.google.com/sql/docs/postgres/sql-proxy). La copia es una instancia completa y cobra mientras existe; el script la borra al terminar, también si falla. Si quedó una por un corte de conexión: `gcloud sql instances list` y bórrala.
+
+Hazla antes de cargar datos reales y luego una vez por trimestre. Registra cada prueba en `docs/restauraciones.md` (fecha, corte, minutos que tardó, resultado). El tiempo que tarda el clon es el tiempo mínimo que la app estaría caída si hubiera que restaurar de verdad.
 
 ## Variables de entorno
 
@@ -238,4 +287,6 @@ Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TR
 | API | `MAIL_DRIVER` | `smtp`. `console` está prohibido en producción |
 | API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Datos del proveedor de correo |
 | API | `CRON_SECRET` | Secreto. Protege `POST /internal/reminders/run` (recordatorios diarios) |
-| Web | `API_INTERNAL_URL` | URL de `colectia-api`. Se lee al arrancar, no al compilar |
+| API | `LOG_FORMAT` | `json` fuerza registros JSON; `text` los apaga. Por defecto JSON en Cloud Run y texto en el resto |
+| Web | `API_INTERNAL_URL` | URL `*.run.app` de `colectia-api`. Se lee al arrancar, no al compilar |
+| Web | `API_IDENTITY_TOKEN` | `true` en Cloud Run: adjunta el token de identidad para la API privada. Apagado en Render/Vercel y en local |

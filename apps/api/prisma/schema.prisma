@@ -406,3 +406,13 @@ model ReminderLog {
 
   @@index([familyId, sentAt])
 }
+
+/// Contador del límite de solicitudes por IP. Vive en la base para que sobreviva a los
+/// redespliegues y lo compartan todas las instancias de Cloud Run.
+model RateLimitHit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
