@@ -72,6 +72,13 @@ export class FinanceController {
     return this.finance.listPlans(periodId);
   }
 
+  @Get('periods/:periodId/plans-missing-families')
+  async plansMissingFamilies(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+    await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);
+    await this.finance.getPeriod(groupId, periodId);
+    return this.finance.plansMissingFamilies(groupId, periodId);
+  }
+
   @Get('contribution-plans/:planId/missing-families')
   async planMissingFamilies(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('planId') planId: string) {
     await this.access.require(user.id, groupId, Permission.CONTRIBUTIONS_MANAGE);

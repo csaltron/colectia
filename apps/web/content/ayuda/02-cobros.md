@@ -16,8 +16,8 @@ Un cobro crea una cuota para cada familia elegida, por ejemplo la cuota mensual 
 
 Un cobro crea cuotas solo para las familias que existían al crearlo. Si llega una familia nueva:
 
-1. Crea la familia en **Miembros y familias**.
-2. En **Resumen financiero**, toca **Cobros** y luego **Agregar familias** en el cobro que le corresponde.
+1. Crea la familia en **Miembros y familias**. Si hay cobros con cuotas por vencer que no la incluyen, aparece un aviso con el botón **Ir a Cobros para agregarlas**.
+2. En **Cobros**, toca **Agregar familias** en el cobro que le corresponde.
 3. Elige la familia y las cuotas. Las que aún no vencen vienen marcadas; las vencidas solo se asignan si las marcas.
 
 Las cuotas que la familia ya tiene no se duplican. Repite el paso en cada cobro que le aplique.

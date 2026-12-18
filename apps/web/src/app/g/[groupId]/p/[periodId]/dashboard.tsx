@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   can,
   formatClp,
@@ -101,7 +102,9 @@ function Kpi({ label, children }: { label: string; children: React.ReactNode }) 
 export function Dashboard({ groupId, periodId }: { groupId: string; periodId: string }) {
   const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem; closure: Closure; r: PaymentReport[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<DialogState>(null);
+  const searchParams = useSearchParams();
+  // Desde Miembros (familia recién creada) se llega con ?cobros=1 para abrir la lista de cobros.
+  const [dialog, setDialog] = useState<DialogState>(() => (searchParams.has('cobros') ? { kind: 'plans' } : null));
 
   const load = useCallback(() => {
     const base = `/groups/${groupId}/periods/${periodId}`;
@@ -118,6 +121,14 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
   }, [groupId, periodId]);
 
   useEffect(load, [load]);
+
+  // Al abrir con ?cobros=1 se limpia la URL para que recargar no vuelva a abrir la ventana.
+  useEffect(() => {
+    if (!searchParams.has('cobros')) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('cobros');
+    window.history.replaceState(null, '', url.pathname + url.search);
+  }, [searchParams]);
 
   const saved = () => {
     setDialog(null);

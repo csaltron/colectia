@@ -55,6 +55,10 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     await http().post(`/groups/${groupId}/contributions/${abril.id}`).set('Cookie', t).send({ dueDate: `${year}-04-15`, reason: 'Pidió otra fecha' }).expect(200);
 
     const nueva = (await http().post(`/groups/${groupId}/families`).set('Cookie', t).send({ displayName: 'Familia Nueva' }).expect(201)).body.id;
+    // Aviso en Miembros: los cobros con cuotas por vencer que no tienen a la familia nueva.
+    // Año 2032: todas las cuotas están por vencer.
+    const avisos = (await http().get(`/groups/${groupId}/periods/${periodId}/plans-missing-families`).set('Cookie', t).expect(200)).body;
+    expect(avisos).toEqual([{ planId, concept: 'Cuota mensual', families: [{ id: nueva, displayName: 'Familia Nueva' }] }]);
     const missing = (await http().get(`/groups/${groupId}/contribution-plans/${planId}/missing-families`).set('Cookie', t).expect(200)).body;
     expect(missing.families).toEqual([{ id: nueva, displayName: 'Familia Nueva', missingDueDates: [`${year}-03-31`, `${year}-04-30`, `${year}-05-31`] }]);
     expect(missing.installments).toHaveLength(3);
@@ -78,6 +82,8 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     const after = (await http().get(`/groups/${groupId}/contribution-plans/${planId}/missing-families`).set('Cookie', t).expect(200)).body;
     expect(after.families).toEqual([{ id: nueva, displayName: 'Familia Nueva', missingDueDates: [`${year}-03-31`] }]);
 
+    // Marzo sigue pendiente y en 2032 aún no vence, así que el aviso se mantiene.
+    expect((await http().get(`/groups/${groupId}/periods/${periodId}/plans-missing-families`).set('Cookie', t).expect(200)).body).toHaveLength(1);
     const plans = (await http().get(`/groups/${groupId}/periods/${periodId}/contribution-plans`).set('Cookie', t).expect(200)).body;
     expect(plans[0]).toMatchObject({ active: 8, families: 3 });
 
@@ -90,6 +96,7 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     await prisma.membership.create({ data: { userId: guardian.id, groupId, role: 'GUARDIAN', familyId: nueva } });
     const g = await login(gEmail);
     await http().get(`/groups/${groupId}/contribution-plans/${planId}/missing-families`).set('Cookie', g).expect(403);
+    await http().get(`/groups/${groupId}/periods/${periodId}/plans-missing-families`).set('Cookie', g).expect(403);
     await http().post(`/groups/${groupId}/contribution-plans/${planId}/families`).set('Cookie', g).send({ familyIds: [nueva], dueDates: [`${year}-03-31`] }).expect(403);
   });
 });

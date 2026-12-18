@@ -249,6 +249,22 @@ export class FinanceService {
   }
 
   /**
+   * Cobros del período con cuotas por vencer que les faltan a familias activas. Se usa para
+   * avisar, al crear o importar familias, a qué cobros hay que sumarlas.
+   */
+  async plansMissingFamilies(groupId: string, periodId: string) {
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+    const plans = await this.prisma.contributionPlan.findMany({ where: { periodId, period: { groupId, status: { not: 'CLOSED' } } }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    const out: { planId: string; concept: string; families: { id: string; displayName: string }[] }[] = [];
+    for (const { id } of plans) {
+      const { plan, missing } = await this.planWithFamilies(this.prisma, groupId, id);
+      const families = missing.filter((f) => f.missingDueDates.some((d) => d >= today)).map(({ id: fid, displayName }) => ({ id: fid, displayName }));
+      if (families.length > 0) out.push({ planId: plan.id, concept: plan.concept, families });
+    }
+    return out;
+  }
+
+  /**
    * Sumar familias a un cobro ya creado, p. ej. una familia que llegó después. Solo genera las
    * cuotas elegidas que la familia aún no tiene: repetir la operación no duplica nada.
    */
