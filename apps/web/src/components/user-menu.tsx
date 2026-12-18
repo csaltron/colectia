@@ -98,16 +98,16 @@ export function UserMenu() {
               <MenuIcon path="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />
               Editar mi nombre
             </button>
-            <Link role="menuitem" href="/ayuda" onClick={() => setOpen(false)} className={itemClass}>
-              <MenuIcon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" />
-              Ayuda
-            </Link>
             {platformAdmin && (
               <Link role="menuitem" href="/plataforma" onClick={() => setOpen(false)} className={itemClass}>
                 <MenuIcon path="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" />
                 Administrar Colectia
               </Link>
             )}
+            <Link role="menuitem" href="/ayuda" onClick={() => setOpen(false)} className={itemClass}>
+              <MenuIcon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" />
+              Ayuda
+            </Link>
           </div>
           <div className="border-t border-outline-variant/40" />
           <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-1.5 rounded-md text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error">
