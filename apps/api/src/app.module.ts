@@ -12,6 +12,7 @@ import { RemindersModule } from './reminders/reminders.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { AuditModule } from './audit/audit.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 
 @Controller()
 class HealthController {
@@ -31,7 +32,7 @@ class HealthController {
 
 // Sin telemetría de terceros: la app trata datos de familias (Ley 19.628 / 21.719).
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, AccessModule, FinanceModule, GroupsModule, ReceiptsModule, ReportsModule, RemindersModule, AuditModule],
+  imports: [PrismaModule, MailModule, AuthModule, AccessModule, FinanceModule, GroupsModule, ReceiptsModule, ReportsModule, RemindersModule, AuditModule, PlatformModule],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
 })

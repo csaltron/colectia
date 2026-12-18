@@ -21,6 +21,7 @@ function initials(me: Me) {
 /** Usuario conectado en la cabecera, con su correo y la opción de cerrar sesión. */
 export function UserMenu() {
   const [me, setMe] = useState<Me | null>(null);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -28,6 +29,7 @@ export function UserMenu() {
 
   useEffect(() => {
     api<Me>('/auth/me').then(setMe).catch(() => setMe(null));
+    api<{ isPlatformAdmin: boolean }>('/me/course-creation').then((a) => setPlatformAdmin(a.isPlatformAdmin)).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -77,6 +79,7 @@ export function UserMenu() {
           </button>
           <Link role="menuitem" href="/ayuda" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Ayuda</Link>
           <a role="menuitem" href="/cursos" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Mis cursos</a>
+          {platformAdmin && <Link role="menuitem" href="/plataforma" className="px-2 py-2 rounded-md text-body-md text-on-surface hover:bg-surface-container-low">Administrar Colectia</Link>}
           <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-2 rounded-md text-body-md text-error hover:bg-error-container/40">
             Cerrar sesión
           </button>

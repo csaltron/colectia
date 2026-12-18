@@ -6,7 +6,8 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
-    // El límite vive en Postgres y lo comparten todos los archivos; se prueba aparte.
-    env: { RATE_LIMIT_DISABLED: 'true' },
+    // Límite por IP (compartido en Postgres entre archivos paralelos) y restricción de
+    // creación de cursos: se prueban en sus propios archivos.
+    env: { RATE_LIMIT_DISABLED: 'true', COURSE_CREATION_OPEN: 'true' },
   },
 });
