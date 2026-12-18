@@ -94,4 +94,16 @@ describe('Miembros y familias (e2e)', () => {
     expect((await http().post('/auth/me').set('Cookie', c).send({ name: '  Ana María Rojas ' }).expect(200)).body.name).toBe('Ana María Rojas');
     expect((await http().get('/auth/me').set('Cookie', c)).body.name).toBe('Ana María Rojas');
   });
+  it('la vista de actividades se guarda en la cuenta y no acepta valores inventados', async () => {
+    const email = `pref-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@e2e.cl`;
+    await prisma.user.create({ data: { email } });
+    const c = await login(email);
+    expect((await http().get('/auth/me').set('Cookie', c).expect(200)).body.preferences).toEqual({});
+    expect((await http().post('/auth/me/preferences').set('Cookie', c).send({ activitiesView: 'list' }).expect(200)).body).toEqual({ activitiesView: 'list' });
+    await http().post('/auth/me/preferences').set('Cookie', c).send({ activitiesView: 'kanban' }).expect(400);
+    // Otra sesión (otro dispositivo) ve la misma preferencia.
+    const c2 = await login(email);
+    expect((await http().get('/auth/me').set('Cookie', c2).expect(200)).body.preferences).toEqual({ activitiesView: 'list' });
+    await http().post('/auth/me/preferences').send({ activitiesView: 'cards' }).expect(401);
+  });
 });

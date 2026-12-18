@@ -124,6 +124,21 @@ export const updateProfileSchema = z.object({
   name: z.string().trim().min(2).max(80),
 });
 
+/** Preferencias de interfaz guardadas en la cuenta (iguales en todos los dispositivos). */
+export const ACTIVITIES_VIEWS = ['cards', 'list'] as const;
+export type ActivitiesView = (typeof ACTIVITIES_VIEWS)[number];
+export const userPreferencesSchema = z.object({
+  activitiesView: z.enum(ACTIVITIES_VIEWS).optional(),
+});
+export type UserPreferences = z.infer<typeof userPreferencesSchema>;
+/** Lee lo guardado sin fallar: ignora claves desconocidas o valores inválidos. */
+export function readUserPreferences(raw: unknown): UserPreferences {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const out: UserPreferences = {};
+  if (ACTIVITIES_VIEWS.includes(obj.activitiesView as ActivitiesView)) out.activitiesView = obj.activitiesView as ActivitiesView;
+  return out;
+}
+
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20),
   name: z.string().trim().min(2).max(80),

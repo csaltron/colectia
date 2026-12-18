@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityStatusLabel, can, formatClp, Permission, type ActivityStatus, type Role } from '@colectia/domain';
+import { ActivityStatusLabel, can, formatClp, Permission, type ActivitiesView, type ActivityStatus, type Role } from '@colectia/domain';
 import { AppShell } from '@/components/app-shell';
 import { groupLinks } from '@/components/nav';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
@@ -72,6 +72,19 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
   const [moving, setMoving] = useState<{ kind: 'INCOME' | 'EXPENSE'; activityId: string } | null>(null);
   const [balance, setBalance] = useState(0);
   const [tab, setTab] = useState<Tab>('active');
+  const [view, setView] = useState<ActivitiesView>('cards');
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  // La vista elegida se guarda en la cuenta: es la misma en el computador y en el teléfono.
+  useEffect(() => {
+    api<{ preferences?: { activitiesView?: ActivitiesView } }>('/auth/me')
+      .then((me) => me.preferences?.activitiesView && setView(me.preferences.activitiesView))
+      .catch(() => undefined);
+  }, []);
+  function chooseView(v: ActivitiesView) {
+    setView(v);
+    api('/auth/me/preferences', { method: 'POST', body: JSON.stringify({ activitiesView: v }) }).catch(() => undefined);
+  }
 
   const load = useCallback(() => {
     Promise.all([
@@ -145,6 +158,7 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
       )}
 
       {data && data.a.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
           {tabs.map(([k, label]) => (
             <button
@@ -157,6 +171,8 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
               {label} <span className="tabular-nums opacity-80">({count(k)})</span>
             </button>
           ))}
+        </div>
+        <ViewToggle value={view} onChange={chooseView} />
         </div>
       )}
 
@@ -171,19 +187,41 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
       )}
       {data && data.a.length > 0 && visible.length === 0 && <p className="text-body-md text-on-surface-variant">No hay actividades en este estado.</p>}
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-start">
-        {visible.map((x) => (
-          <ActivityCard
-            key={x.id}
-            x={x}
-            canMove={canMove && x.status !== 'CANCELLED'}
-            canManage={canManage && x.status === 'PLANNED'}
-            onMove={(kind) => setMoving({ kind, activityId: x.id })}
-            onEdit={() => setEditing(x)}
-            onStatus={(st) => setStatus(x, st)}
-          />
-        ))}
-      </div>
+      {view === 'cards' ? (
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-gutter-md items-start">
+          {visible.map((x) => (
+            <ActivityCard
+              key={x.id}
+              x={x}
+              canMove={canMove && x.status !== 'CANCELLED'}
+              canManage={canManage && x.status === 'PLANNED'}
+              onMove={(kind) => setMoving({ kind, activityId: x.id })}
+              onEdit={() => setEditing(x)}
+              onStatus={(st) => setStatus(x, st)}
+            />
+          ))}
+        </div>
+      ) : (
+        visible.length > 0 && <ActivityTable rows={visible} onOpen={(x) => setOpenId(x.id)} />
+      )}
+
+      {(() => {
+        const x = openId ? data?.a.find((a) => a.id === openId) : undefined;
+        if (!x || editing || moving) return null;
+        return (
+          <Dialog title={x.name} wide onClose={() => setOpenId(null)}>
+            <ActivityCard
+              bare
+              x={x}
+              canMove={canMove && x.status !== 'CANCELLED'}
+              canManage={canManage && x.status === 'PLANNED'}
+              onMove={(kind) => setMoving({ kind, activityId: x.id })}
+              onEdit={() => setEditing(x)}
+              onStatus={(st) => setStatus(x, st)}
+            />
+          </Dialog>
+        );
+      })()}
 
       {editing && period && (
         <EditActivity groupId={groupId} year={period.year} activity={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
@@ -207,7 +245,97 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
   );
 }
 
+function ViewToggle({ value, onChange }: { value: ActivitiesView; onChange: (v: ActivitiesView) => void }) {
+  const opts: [ActivitiesView, string, React.ReactNode][] = [
+    ['cards', 'Tarjetas', <path key="c" d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z" />],
+    ['list', 'Lista', <path key="l" d="M3 4h14M3 8h14M3 12h14M3 16h14" />],
+  ];
+  return (
+    <div role="group" aria-label="Vista" className="flex gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60">
+      {opts.map(([v, label, icon]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          title={`Ver como ${label.toLowerCase()}`}
+          onClick={() => onChange(v)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${value === v ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
+        >
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">{icon}</svg>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Vista lista: una fila por actividad para comparar muchas de un vistazo. Al tocar una fila se abre su detalle. */
+function ActivityTable({ rows, onOpen }: { rows: Activity[]; onOpen: (x: Activity) => void }) {
+  const th = 'px-3 py-2 text-left text-label-sm text-on-surface-variant font-medium whitespace-nowrap';
+  const num = 'px-3 py-2.5 text-right tabular-nums whitespace-nowrap';
+  return (
+    <Card className="p-0! overflow-x-auto">
+      <table className="w-full text-body-md">
+        <thead className="border-b border-outline-variant/60">
+          <tr>
+            <th className={th}>Actividad</th>
+            <th className={`${th} hidden md:table-cell`}>Fecha</th>
+            <th className={th}>Estado</th>
+            <th className={`${th} text-right! hidden sm:table-cell`}>Presupuesto</th>
+            <th className={`${th} text-right!`}>Gastado</th>
+            <th className={`${th} text-right! hidden lg:table-cell`}>Recaudado</th>
+            <th className={`${th} text-right! hidden sm:table-cell`}>Resultado</th>
+            <th className={`${th} hidden lg:table-cell w-36`}>Uso</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-outline-variant/40">
+          {rows.map((x) => {
+            const net = x.income - x.spent;
+            const over = x.remaining < 0;
+            return (
+              <tr
+                key={x.id}
+                tabIndex={0}
+                onClick={() => onOpen(x)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(x))}
+                className="cursor-pointer hover:bg-surface-container-low focus-visible:bg-surface-container-low outline-none"
+                aria-label={`Ver detalle de ${x.name}`}
+              >
+                <td className="px-3 py-2.5 max-w-[16rem]">
+                  <span className="block truncate text-on-surface font-medium">{x.name}</span>
+                  <span className="block md:hidden text-label-sm font-normal text-on-surface-variant">{x.date ? shortDate(x.date) : 'Sin fecha'}</span>
+                </td>
+                <td className="px-3 py-2.5 hidden md:table-cell text-on-surface-variant whitespace-nowrap">{x.date ? shortDate(x.date) : 'Sin fecha'}</td>
+                <td className="px-3 py-2.5">
+                  <span className={`px-2 py-0.5 rounded-full text-label-sm whitespace-nowrap ${statusStyle[x.status]}`}>{ActivityStatusLabel[x.status]}</span>
+                </td>
+                <td className={`${num} hidden sm:table-cell text-on-surface`}>{formatClp(x.budget)}</td>
+                <td className={`${num} text-error`}>{formatClp(x.spent)}</td>
+                <td className={`${num} hidden lg:table-cell text-secondary`}>{formatClp(x.income)}</td>
+                <td className={`${num} hidden sm:table-cell ${net < 0 ? 'text-error' : 'text-on-surface'}`}>{formatClp(net)}</td>
+                <td className="px-3 py-2.5 hidden lg:table-cell">
+                  {x.budget === 0 ? (
+                    <span className="text-label-sm font-normal text-on-surface-variant">Sin presupuesto</span>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-1.5 rounded-full bg-surface-container overflow-hidden">
+                        <div className={`h-full rounded-full ${over ? 'bg-error' : 'bg-secondary'}`} style={{ width: `${Math.min(x.executionRate, 100)}%` }} />
+                      </div>
+                      <span className={`text-label-sm tabular-nums ${over ? 'text-error' : 'font-normal text-on-surface-variant'}`}>{Math.round(x.executionRate)}%</span>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 function ActivityCard({
+  bare = false,
   x,
   canMove,
   canManage,
@@ -215,6 +343,7 @@ function ActivityCard({
   onEdit,
   onStatus,
 }: {
+  bare?: boolean;
   x: Activity;
   canMove: boolean;
   canManage: boolean;
@@ -226,11 +355,12 @@ function ActivityCard({
   const over = x.remaining < 0;
   const net = x.income - x.spent;
   const list = showAll ? x.movements : x.movements.slice(0, 3);
+  const Wrap = bare ? 'div' : Card;
   return (
-    <Card className="flex flex-col gap-gutter-md">
+    <Wrap className="flex flex-col gap-gutter-md">
       <header className="flex items-start justify-between gap-gutter-sm">
         <div className="min-w-0">
-          <h2 className="font-headline font-semibold text-title-md text-on-surface">{x.name}</h2>
+          {!bare && <h2 className="font-headline font-semibold text-title-md text-on-surface">{x.name}</h2>}
           <p className="text-label-sm font-normal text-on-surface-variant">
             {x.date ? shortDate(x.date) : 'Sin fecha'}
             {x.description ? ` · ${x.description}` : ''}
@@ -303,7 +433,7 @@ function ActivityCard({
           )}
         </footer>
       )}
-    </Card>
+    </Wrap>
   );
 }
 

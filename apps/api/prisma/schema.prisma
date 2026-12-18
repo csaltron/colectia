@@ -58,6 +58,8 @@ model User {
   id          String       @id @default(cuid())
   email       String       @unique
   name        String?
+  /// Preferencias de interfaz (p. ej. vista de actividades). Ver userPreferencesSchema.
+  preferences Json         @default("{}")
   createdAt   DateTime     @default(now())
   memberships Membership[]
   sessions    Session[]
