@@ -5,6 +5,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
+/**
+ * Actor de las acciones de soporte en la bitácora de un curso. No es un usuario: el curso
+ * ve «Colectia», nunca el nombre de quien opera la plataforma (decisión de Carlos, M-41).
+ */
+export const SUPPORT_ACTOR_ID = 'colectia';
+
 /** Correos con acceso de administración de la plataforma (no de un curso). */
 export function platformAdmins(): Set<string> {
   return new Set(
@@ -61,18 +67,62 @@ export class PlatformService implements OnModuleInit {
     return this.prisma.courseCreatorGrant.findMany({ where: { revokedAt: null }, orderBy: { createdAt: 'desc' } });
   }
 
-  async grant(by: { id: string }, input: { email: string; maxGroups: number | null; note?: string }) {
-    return this.prisma.serializable(async (tx) => {
+  async grant(by: { id: string; email: string }, input: { email: string; maxGroups: number | null; note?: string }) {
+    const grant = await this.prisma.serializable(async (tx) => {
       const existing = await tx.courseCreatorGrant.findFirst({ where: { email: input.email, revokedAt: null } });
       if (existing) throw new ConflictException('Ese correo ya tiene permiso. Revócalo primero para cambiar el tope.');
       return tx.courseCreatorGrant.create({
         data: { email: input.email, maxGroups: input.maxGroups, note: input.note, source: 'manual', grantedById: by.id },
       });
     });
+    await this.record(by.email, 'creator.grant', { data: { email: input.email, maxGroups: input.maxGroups } });
+    return grant;
   }
 
-  async revoke(id: string) {
-    const res = await this.prisma.courseCreatorGrant.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
-    if (res.count === 0) throw new NotFoundException('Permiso no encontrado.');
+  async revoke(by: { email: string }, id: string) {
+    const grant = await this.prisma.courseCreatorGrant.findFirst({ where: { id, revokedAt: null } });
+    if (!grant) throw new NotFoundException('Permiso no encontrado.');
+    await this.prisma.courseCreatorGrant.update({ where: { id }, data: { revokedAt: new Date() } });
+    await this.record(by.email, 'creator.revoke', { data: { email: grant.email } });
+  }
+
+  record(actorEmail: string, action: string, extra: { groupId?: string; reason?: string; data?: Prisma.InputJsonValue } = {}) {
+    return this.prisma.platformAuditLog.create({ data: { actorEmail, action, ...extra } });
+  }
+
+  /**
+   * Todos los cursos con datos de operación, para soporte. Nunca montos, movimientos,
+   * saldos ni nombres de familias: solo conteos y quién administra.
+   */
+  async listGroups() {
+    const groups = await this.prisma.group.findMany({
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        createdById: true,
+        school: { select: { name: true, commune: true } },
+        periods: { select: { year: true, status: true }, orderBy: { year: 'desc' }, take: 1 },
+        memberships: { where: { status: 'ACTIVE' }, select: { role: true, user: { select: { id: true, email: true, name: true } } } },
+        _count: { select: { families: { where: { active: true } } } },
+      },
+    });
+    const creatorIds = [...new Set(groups.map((g) => g.createdById).filter((id): id is string => !!id))];
+    const creators = new Map(
+      (await this.prisma.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, email: true, name: true } })).map((u) => [u.id, u]),
+    );
+    return groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      school: g.school.name,
+      commune: g.school.commune,
+      createdAt: g.createdAt,
+      creator: g.createdById ? (creators.get(g.createdById) ?? null) : null,
+      admins: g.memberships.filter((m) => m.role === 'ADMIN').map((m) => ({ email: m.user.email, name: m.user.name })),
+      members: new Set(g.memberships.map((m) => m.user.id)).size,
+      families: g._count.families,
+      period: g.periods[0] ?? null,
+    }));
   }
 }

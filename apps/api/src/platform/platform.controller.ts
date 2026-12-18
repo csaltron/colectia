@@ -27,6 +27,12 @@ export class PlatformController {
     return this.platform.listGrants();
   }
 
+  @Get('platform/groups')
+  groups(@CurrentUser() user: AuthUser) {
+    this.platform.assertPlatformAdmin(user.email);
+    return this.platform.listGroups();
+  }
+
   @Post('platform/creators')
   grant(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     this.platform.assertPlatformAdmin(user.email);
@@ -37,6 +43,6 @@ export class PlatformController {
   @HttpCode(204)
   async revoke(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     this.platform.assertPlatformAdmin(user.email);
-    await this.platform.revoke(id);
+    await this.platform.revoke(user, id);
   }
 }

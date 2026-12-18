@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { auditActionLabel, auditActionsIn, AUDIT_ACTIONS, describeAuditChange, formatClp, type AuditCategory } from '@colectia/domain';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { SUPPORT_ACTOR_ID } from '../platform/platform.service.js';
 
 type Json = Record<string, unknown> | null;
 const VIEWS = auditActionsIn('views');
@@ -44,13 +45,17 @@ export class AuditService {
 
   private async actors(ids: string[]) {
     const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true, email: true } });
-    return new Map(users.map((u) => [u.id, u]));
+    const map = new Map<string, { id: string; name: string | null; email: string | null }>(users.map((u) => [u.id, u]));
+    // Acciones de soporte: el curso ve «Colectia», no a la persona que opera la plataforma.
+    map.set(SUPPORT_ACTOR_ID, { id: SUPPORT_ACTOR_ID, name: 'Colectia', email: null });
+    return map;
   }
 
   /** Personas que aparecen en la bitácora del curso, para el filtro "Quién". */
   private async people(groupId: string) {
     const ids = await this.prisma.auditLog.findMany({ where: { groupId }, distinct: ['actorId'], select: { actorId: true } });
-    const users = await this.prisma.user.findMany({ where: { id: { in: ids.map((i) => i.actorId) } }, select: { id: true, name: true, email: true }, orderBy: { email: 'asc' } });
+    const users: { id: string; name: string | null; email: string | null }[] = await this.prisma.user.findMany({ where: { id: { in: ids.map((i) => i.actorId) } }, select: { id: true, name: true, email: true }, orderBy: { email: 'asc' } });
+    if (ids.some((i) => i.actorId === SUPPORT_ACTOR_ID)) users.push({ id: SUPPORT_ACTOR_ID, name: 'Colectia', email: null });
     return users;
   }
 

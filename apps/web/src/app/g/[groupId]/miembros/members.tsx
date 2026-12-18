@@ -60,12 +60,49 @@ export function Members({ groupId }: { groupId: string }) {
             <Families groupId={groupId} periodId={period?.status === 'OPEN' ? period.id : undefined} families={data.o.families} onChange={load} />
           </div>
           <div className="lg:col-span-7 flex flex-col gap-gutter-md">
+            {data.o.memberships.filter((m) => m.role === 'ADMIN').length === 1 && !data.o.invitations.some((i) => i.role === 'ADMIN') && (
+              <SoleAdminHint groupId={groupId} />
+            )}
             <Invite groupId={groupId} families={data.o.families.filter((f) => f.active)} onChange={load} />
             <MemberList groupId={groupId} o={data.o} onChange={load} />
           </div>
         </div>
       )}
     </AppShell>
+  );
+}
+
+/**
+ * Solo lo ve el administrador (esta página es suya). Una sugerencia, no una alarma: se
+ * puede cerrar y no vuelve en ese navegador. Desaparece sola si hay un segundo admin
+ * o una invitación de admin pendiente.
+ */
+function SoleAdminHint({ groupId }: { groupId: string }) {
+  const key = `colectia:sole-admin-hint:${groupId}`;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    // Leer localStorage solo en el navegador, después de montar.
+    const t = setTimeout(() => setHidden(window.localStorage.getItem(key) === '1'), 0);
+    return () => clearTimeout(t);
+  }, [key]);
+  if (hidden) return null;
+  return (
+    <Notice>
+      <span className="flex items-start justify-between gap-gutter-sm">
+        <span>Eres el único administrador. Si invitas a otra persona de la directiva como administradora, el curso no queda sin gestión si algún día no puedes seguir.</span>
+        <button
+          type="button"
+          aria-label="Cerrar sugerencia"
+          onClick={() => {
+            window.localStorage.setItem(key, '1');
+            setHidden(true);
+          }}
+          className="shrink-0 text-label-lg text-on-surface-variant hover:text-on-surface"
+        >
+          ×
+        </button>
+      </span>
+    </Notice>
   );
 }
 
