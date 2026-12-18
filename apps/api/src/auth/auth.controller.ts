@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { updateProfileSchema } from '@colectia/domain';
 import { Limit } from '../common/rate-limit.guard.js';
 import { parseBody } from '../common/zod.js';
 import { AuthService } from './auth.service.js';
@@ -48,6 +49,15 @@ export class AuthController {
   @UseGuards(SessionGuard)
   me(@CurrentUser() user: AuthUser) {
     return user;
+  }
+
+  /** Cambiar el nombre propio. Es el mismo en todos los cursos de la persona. */
+  @Post('me')
+  @UseGuards(SessionGuard)
+  @HttpCode(200)
+  async updateMe(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    const { name } = parseBody(updateProfileSchema, body);
+    return this.auth.updateName(user.id, name);
   }
 
   /** Cierra la sesión: borra la sesión del servidor y la cookie. */

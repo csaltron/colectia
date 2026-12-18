@@ -1,9 +1,10 @@
-import { ConflictException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, GoneException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { familyKey, parseFamilyImport, PRIVACY_POLICY_VERSION, type CreateGroupInput, type Role } from '@colectia/domain';
 import { readTable } from './family-import.js';
 import { hashToken, newToken } from '../auth/tokens.js';
 import { Mailer } from '../mail/mailer.js';
 import { invitationEmail } from '../mail/templates.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -46,10 +47,88 @@ export class GroupsService {
     return period;
   }
 
+  /** El nombre ya viene normalizado ("Familia Apellido Apellido"); aquí se evita repetirlo en el curso. */
+  private async assertFamilyNameFree(groupId: string, displayName: string, exceptId?: string) {
+    const others = await this.prisma.family.findMany({ where: { groupId, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { displayName: true } });
+    if (others.some((f) => familyKey(f.displayName) === familyKey(displayName))) {
+      throw new ConflictException(`Ya existe «${displayName}» en el curso. Agrega el segundo apellido para distinguirla.`);
+    }
+  }
+
   async createFamily(groupId: string, userId: string, displayName: string) {
+    await this.assertFamilyNameFree(groupId, displayName);
     const family = await this.prisma.family.create({ data: { groupId, displayName } });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: 'family.create', entity: 'Family', entityId: family.id, after: { displayName } } });
     return family;
+  }
+
+  async renameFamily(groupId: string, userId: string, familyId: string, displayName: string) {
+    const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
+    if (!family) throw new NotFoundException('Familia no encontrada.');
+    if (family.displayName === displayName) return family;
+    await this.assertFamilyNameFree(groupId, displayName, familyId);
+    const updated = await this.prisma.family.update({ where: { id: familyId }, data: { displayName } });
+    await this.prisma.auditLog.create({
+      data: { groupId, actorId: userId, action: 'family.rename', entity: 'Family', entityId: familyId, before: { displayName: family.displayName }, after: { displayName } },
+    });
+    return updated;
+  }
+
+  /** Cancela una invitación pendiente: el enlace deja de servir. */
+  async revokeInvitation(groupId: string, userId: string, invitationId: string) {
+    const inv = await this.prisma.invitation.findFirst({ where: { id: invitationId, groupId, acceptedAt: null } });
+    if (!inv) throw new NotFoundException('Invitación no encontrada o ya aceptada.');
+    await this.prisma.invitation.update({ where: { id: inv.id }, data: { expiresAt: new Date() } });
+    await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: 'invitation.revoke', entity: 'Invitation', entityId: inv.id, after: { email: inv.email, role: inv.role } } });
+  }
+
+  /** Nunca dejar el curso sin administrador activo. */
+  private async assertNotLastAdmin(tx: Prisma.TransactionClient, groupId: string, membershipId: string) {
+    const others = await tx.membership.count({ where: { groupId, role: 'ADMIN', status: 'ACTIVE', id: { not: membershipId } } });
+    if (others === 0) throw new ConflictException('El curso debe tener al menos un administrador. Asigna otro antes de hacer este cambio.');
+  }
+
+  /** Quita un rol a una persona en el curso. La fila queda como removida, para el historial. */
+  async removeMembership(groupId: string, userId: string, membershipId: string) {
+    return this.prisma.serializable(async (tx) => {
+      const m = await tx.membership.findFirst({ where: { id: membershipId, groupId, status: 'ACTIVE' }, include: { user: { select: { email: true } } } });
+      if (!m) throw new NotFoundException('Miembro no encontrado.');
+      if (m.role === 'ADMIN') await this.assertNotLastAdmin(tx, groupId, m.id);
+      await tx.membership.update({ where: { id: m.id }, data: { status: 'REMOVED' } });
+      await tx.auditLog.create({
+        data: { groupId, actorId: userId, action: 'membership.remove', entity: 'Membership', entityId: m.id, before: { role: m.role, email: m.user.email, familyId: m.familyId } },
+      });
+    });
+  }
+
+  /**
+   * Cambia el rol de un miembro de la directiva (admin, tesorero o directiva). Un apoderado
+   * está ligado a su familia, así que para darle otro rol se le invita con ese rol.
+   */
+  async changeRole(groupId: string, userId: string, membershipId: string, role: 'ADMIN' | 'TREASURER' | 'BOARD') {
+    return this.prisma.serializable(async (tx) => {
+      const m = await tx.membership.findFirst({ where: { id: membershipId, groupId, status: 'ACTIVE' } });
+      if (!m) throw new NotFoundException('Miembro no encontrado.');
+      if (m.role === 'GUARDIAN') {
+        throw new UnprocessableEntityException('El rol de apoderado va ligado a su familia. Para darle otro rol, invítalo con ese rol.');
+      }
+      if (m.role === role) return m;
+      if (m.role === 'ADMIN') await this.assertNotLastAdmin(tx, groupId, m.id);
+      const existing = await tx.membership.findUnique({ where: { userId_groupId_role: { userId: m.userId, groupId, role } } });
+      if (existing?.status === 'ACTIVE') throw new ConflictException('Esa persona ya tiene ese rol en el curso.');
+      let result;
+      if (existing) {
+        // Ya tuvo ese rol antes: se reactiva esa fila y se retira la actual.
+        result = await tx.membership.update({ where: { id: existing.id }, data: { status: 'ACTIVE', familyId: null } });
+        await tx.membership.update({ where: { id: m.id }, data: { status: 'REMOVED' } });
+      } else {
+        result = await tx.membership.update({ where: { id: m.id }, data: { role } });
+      }
+      await tx.auditLog.create({
+        data: { groupId, actorId: userId, action: 'membership.role', entity: 'Membership', entityId: result.id, before: { role: m.role }, after: { role } },
+      });
+      return result;
+    });
   }
 
   async setFamilyActive(groupId: string, userId: string, familyId: string, active: boolean) {
@@ -120,6 +199,8 @@ export class GroupsService {
       const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
       if (!family) throw new NotFoundException('Familia no encontrada.');
     }
+    const pending = await this.prisma.invitation.findFirst({ where: { groupId, email, role, acceptedAt: null, expiresAt: { gt: new Date() } } });
+    if (pending) throw new ConflictException('Ya hay una invitación pendiente para ese correo con ese rol. Cancélala si necesitas enviar otra.');
     const token = newToken();
     const invitation = await this.prisma.invitation.create({
       data: { groupId, email, role, familyId, tokenHash: hashToken(token), invitedById: userId, expiresAt: new Date(Date.now() + INVITE_TTL_MS) },

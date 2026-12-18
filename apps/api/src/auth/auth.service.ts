@@ -83,4 +83,8 @@ export class AuthService {
     if (!session || session.expiresAt < new Date()) return null;
     return session.user;
   }
+
+  async updateName(userId: string, name: string) {
+    return this.prisma.user.update({ where: { id: userId }, data: { name }, select: { id: true, email: true, name: true } });
+  }
 }

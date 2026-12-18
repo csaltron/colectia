@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MovementType } from './movements.js';
 import { Role } from './permissions.js';
+import { familyNameSchema } from './family-name.js';
 
 /** Monto en CLP: entero positivo. Tope de 100 millones para atrapar errores de tipeo. */
 export const clpSchema = z.number().int().positive().max(100_000_000);
@@ -107,7 +108,20 @@ export const createPeriodSchema = z.object({
 });
 
 export const createFamilySchema = z.object({
-  displayName: z.string().trim().min(2).max(80),
+  displayName: familyNameSchema,
+});
+
+/** Renombrar una familia: mismo formato que al crearla. */
+export const renameFamilySchema = createFamilySchema;
+
+/** Cambiar el rol de un miembro de la directiva (el apoderado se invita con su familia). */
+export const changeRoleSchema = z.object({
+  role: z.enum(['ADMIN', 'TREASURER', 'BOARD']),
+});
+
+/** Nombre de la propia cuenta, visible en todos los cursos del usuario. */
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2).max(80),
 });
 
 export const acceptInvitationSchema = z.object({

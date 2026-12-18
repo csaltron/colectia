@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RoleLabel, type Role } from '@colectia/domain';
+import { normalizeFamilyName, RoleDescription, RoleLabel, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice } from '@/components/ui';
 import { api, postForm } from '@/lib/api';
@@ -60,7 +60,7 @@ export function Members({ groupId }: { groupId: string }) {
           </div>
           <div className="lg:col-span-7 flex flex-col gap-gutter-md">
             <Invite groupId={groupId} families={data.o.families.filter((f) => f.active)} onChange={load} />
-            <MemberList o={data.o} />
+            <MemberList groupId={groupId} o={data.o} onChange={load} />
           </div>
         </div>
       )}
@@ -72,6 +72,7 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -85,6 +86,8 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
     }
   }
 
+  const preview = name.trim() ? normalizeFamilyName(name) : null;
+
   async function toggle(f: Family) {
     await api(`/groups/${groupId}/families/${f.id}/active`, { method: 'POST', body: JSON.stringify({ active: !f.active }) });
     onChange();
@@ -95,7 +98,7 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
       <header className="flex items-start justify-between gap-gutter-sm">
         <div>
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Familias ({families.filter((f) => f.active).length})</h2>
-          <p className="text-body-md text-on-surface-variant">Unidad de cobro de las cuotas. Solo un nombre visible: no se guardan RUT ni datos de los estudiantes.</p>
+          <p className="text-body-md text-on-surface-variant">Unidad de cobro de las cuotas. Se nombran con los apellidos del estudiante, siempre como «Familia Apellido Apellido». No se guardan RUT ni otros datos de los estudiantes.</p>
         </div>
         <button onClick={() => setImporting(true)} className={`${buttonSecondary} shrink-0`}>Importar Excel</button>
       </header>
@@ -109,21 +112,95 @@ function Families({ groupId, families, onChange }: { groupId: string; families: 
           }}
         />
       )}
-      <form onSubmit={add} className="flex gap-gutter-sm">
-        <input required minLength={2} placeholder="Familia Pérez" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
-        <button className={buttonPrimary}>Agregar</button>
+      <form onSubmit={add} className="flex flex-col gap-1">
+        <div className="flex gap-gutter-sm">
+          <FamilyNameInput value={name} onChange={setName} />
+          <button disabled={preview !== null && !preview.ok} className={`${buttonPrimary} shrink-0`}>Agregar</button>
+        </div>
+        <FamilyNameHint preview={preview} />
       </form>
       {error && <Notice tone="error">{error}</Notice>}
       <ul className="divide-y divide-outline-variant/40">
         {families.length === 0 && <li className="py-2 text-body-md text-on-surface-variant">Aún no hay familias.</li>}
-        {families.map((f) => (
-          <li key={f.id} className="py-2 flex items-center justify-between">
-            <span className={f.active ? 'text-body-md text-on-surface' : 'text-body-md text-on-surface-variant line-through'}>{f.displayName}</span>
-            <button onClick={() => toggle(f)} className={buttonGhost}>{f.active ? 'Desactivar' : 'Reactivar'}</button>
-          </li>
-        ))}
+        {families.map((f) =>
+          editing === f.id ? (
+            <li key={f.id} className="py-2">
+              <RenameFamily
+                groupId={groupId}
+                family={f}
+                onCancel={() => setEditing(null)}
+                onSaved={() => {
+                  setEditing(null);
+                  onChange();
+                }}
+              />
+            </li>
+          ) : (
+            <li key={f.id} className="py-2 flex items-center justify-between gap-gutter-sm">
+              <span className={f.active ? 'text-body-md text-on-surface' : 'text-body-md text-on-surface-variant line-through'}>{f.displayName}</span>
+              <span className="flex gap-1 shrink-0">
+                <button onClick={() => setEditing(f.id)} className={buttonGhost}>Editar</button>
+                <button onClick={() => toggle(f)} className={buttonGhost}>{f.active ? 'Desactivar' : 'Reactivar'}</button>
+              </span>
+            </li>
+          ),
+        )}
       </ul>
     </Card>
+  );
+}
+
+/** Campo de apellidos con el prefijo fijo "Familia", para que todos los nombres queden iguales. */
+function FamilyNameInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <div className="flex flex-1 min-w-0 items-stretch rounded-md border border-outline-variant bg-surface-container-lowest focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+      <span className="px-3 flex items-center text-body-md text-on-surface-variant border-r border-outline-variant/60 bg-surface-container-low rounded-l-md">Familia</span>
+      <input
+        required
+        aria-label="Apellidos del estudiante"
+        placeholder="Pérez González"
+        autoFocus={autoFocus}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex-1 min-w-0 bg-transparent px-3 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant outline-none"
+      />
+    </div>
+  );
+}
+
+function FamilyNameHint({ preview }: { preview: ReturnType<typeof normalizeFamilyName> | null }) {
+  if (!preview) return <p className="text-label-sm font-normal text-on-surface-variant">Apellidos del estudiante, sin números ni curso.</p>;
+  return preview.ok ? (
+    <p className="text-label-sm font-normal text-on-surface-variant">Quedará como «{preview.name}».</p>
+  ) : (
+    <p className="text-label-sm font-normal text-error">{preview.message}</p>
+  );
+}
+
+function RenameFamily({ groupId, family, onCancel, onSaved }: { groupId: string; family: Family; onCancel: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(family.displayName.replace(/^Familia\s+/i, ''));
+  const [error, setError] = useState<string | null>(null);
+  const preview = name.trim() ? normalizeFamilyName(name) : null;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await api(`/groups/${groupId}/families/${family.id}`, { method: 'POST', body: JSON.stringify({ displayName: name }) });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  return (
+    <form onSubmit={save} className="flex flex-col gap-1">
+      <FamilyNameInput value={name} onChange={setName} autoFocus />
+      <FamilyNameHint preview={preview} />
+      <div className="flex justify-end gap-gutter-sm">
+        <button type="button" onClick={onCancel} className={buttonSecondary}>Cancelar</button>
+        <button disabled={preview !== null && !preview.ok} className={buttonPrimary}>Guardar</button>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+    </form>
   );
 }
 
@@ -180,6 +257,9 @@ function Invite({ groupId, families, onChange }: { groupId: string; families: Fa
             </Field>
           )}
         </div>
+        <p className="text-body-md text-on-surface-variant rounded-md bg-surface-container-low px-3 py-2">
+          <span className="text-on-surface">{RoleLabel[role]}:</span> {RoleDescription[role]}
+        </p>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex justify-end">
           <button className={buttonPrimary}>Crear invitación</button>
@@ -195,11 +275,36 @@ function Invite({ groupId, families, onChange }: { groupId: string; families: Fa
   );
 }
 
-function MemberList({ o }: { o: Overview }) {
+type Member = Overview['memberships'][number];
+
+function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; onChange: () => void }) {
+  const [roleFor, setRoleFor] = useState<Member | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  const who = (m: Member) => m.user.name ?? m.user.email;
+  const remove = (m: Member) => {
+    if (!window.confirm(`¿Quitar el rol ${RoleLabel[m.role]} a ${who(m)}? Dejará de ver el curso con ese rol. Queda registrado en la bitácora.`)) return;
+    run(() => api(`/groups/${groupId}/memberships/${m.id}/remove`, { method: 'POST' }));
+  };
+  const revoke = (id: string, email: string) => {
+    if (!window.confirm(`¿Cancelar la invitación a ${email}? El enlace dejará de funcionar.`)) return;
+    run(() => api(`/groups/${groupId}/invitations/${id}/revoke`, { method: 'POST' }));
+  };
+
   return (
     <Card className="p-0! overflow-hidden">
       <header className="px-gutter-lg pt-gutter-lg pb-gutter-md">
         <h2 className="font-headline font-semibold text-title-md text-on-surface">Miembros</h2>
+        {error && <div className="mt-gutter-sm"><Notice tone="error">{error}</Notice></div>}
       </header>
       <div className="relative overflow-x-auto">
         <table className="w-full">
@@ -207,33 +312,96 @@ function MemberList({ o }: { o: Overview }) {
             <tr>
               <th className={th}>Persona</th>
               <th className={th}>Rol</th>
-              <th className={th}>Familia</th>
+              <th className={th}><span className="sr-only">Acciones</span></th>
             </tr>
           </thead>
           <tbody>
             {o.memberships.map((m) => (
               <tr key={m.id} className="border-b border-outline-variant/40 last:border-0">
                 <td className={td}>
-                  <div className="text-on-surface">{m.user.name ?? m.user.email}</div>
+                  <div className="text-on-surface">
+                    {who(m)}
+                    {m.family && <span className="text-on-surface-variant"> · {m.family.displayName}</span>}
+                  </div>
                   {m.user.name && <div className="text-label-sm font-normal text-on-surface-variant">{m.user.email}</div>}
                 </td>
                 <td className={td}>{RoleLabel[m.role]}</td>
-                <td className={`${td} text-on-surface-variant`}>{m.family?.displayName ?? '—'}</td>
+                <td className={`${td} text-right`}>
+                  {m.role !== 'GUARDIAN' && <button onClick={() => setRoleFor(m)} className={buttonGhost}>Cambiar rol</button>}
+                  <button onClick={() => remove(m)} className={`${buttonGhost} text-error!`}>Quitar</button>
+                </td>
               </tr>
             ))}
             {o.invitations.map((i) => (
               <tr key={i.id} className="border-b border-outline-variant/40 last:border-0 bg-surface-container-low/60">
-                <td className={`${td} text-on-surface-variant`}>{i.email}</td>
+                <td className={`${td} text-on-surface-variant`}>
+                  <div className="break-all">{i.email}</div>
+                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm whitespace-nowrap">Invitación pendiente</span>
+                </td>
                 <td className={td}>{RoleLabel[i.role]}</td>
-                <td className={td}>
-                  <span className="px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm">Invitación pendiente</span>
+                <td className={`${td} text-right`}>
+                  <button onClick={() => revoke(i.id, i.email)} className={`${buttonGhost} text-error!`}>Cancelar</button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {roleFor && (
+        <RoleDialog
+          groupId={groupId}
+          member={roleFor}
+          name={who(roleFor)}
+          onClose={() => setRoleFor(null)}
+          onSaved={() => {
+            setRoleFor(null);
+            onChange();
+          }}
+        />
+      )}
     </Card>
+  );
+}
+
+function RoleDialog({ groupId, member, name, onClose, onSaved }: { groupId: string; member: Member; name: string; onClose: () => void; onSaved: () => void }) {
+  const options = (['ADMIN', 'TREASURER', 'BOARD'] as const).filter((r) => r !== member.role);
+  const [role, setRole] = useState<(typeof options)[number]>(options[0]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/groups/${groupId}/memberships/${member.id}/role`, { method: 'POST', body: JSON.stringify({ role }) });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Cambiar rol" onClose={onClose}>
+      <p className="text-body-md text-on-surface-variant">{name} hoy es {RoleLabel[member.role]}.</p>
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        <div role="radiogroup" aria-label="Nuevo rol" className="flex flex-col gap-gutter-sm">
+          {options.map((r) => (
+            <label key={r} className="flex items-start gap-gutter-sm text-body-md">
+              <input type="radio" name="role" checked={role === r} onChange={() => setRole(r)} className="mt-1 accent-primary" />
+              <span>
+                <span className="text-on-surface">{RoleLabel[r]}</span>
+                <span className="block text-on-surface-variant">{RoleDescription[r]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy} className={buttonPrimary}>{busy ? 'Guardando…' : 'Cambiar rol'}</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
