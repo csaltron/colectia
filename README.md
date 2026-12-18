@@ -25,7 +25,8 @@ Requisitos: Node 22+, pnpm 10, PostgreSQL (o `docker compose up -d db`).
 
 ```bash
 pnpm install           # también compila el dominio y genera el cliente Prisma
-cp apps/api/.env.example apps/api/.env
+cp apps/api/.env.example apps/api/.env   # cambia PLATFORM_ADMINS y SEED_ADMIN_EMAIL por tu correo
+cp apps/web/.env.example apps/web/.env.local
 pnpm db:migrate          # crea las tablas
 pnpm db:seed             # curso de prueba; usa SEED_ADMIN_EMAIL
 pnpm dev:api             # http://localhost:3000
@@ -33,6 +34,8 @@ pnpm dev:web             # http://localhost:3001
 ```
 
 En desarrollo el enlace de acceso se imprime en la consola de la API (aún no se envía correo).
+
+Solo los correos de `PLATFORM_ADMINS` (y los que ellos habiliten en «Administrar Colectia») pueden crear cursos, igual que en producción. Si ya tenías un `apps/api/.env`, agrégale `PLATFORM_ADMINS=tu correo` y reinicia la API.
 
 ## Pruebas
 
