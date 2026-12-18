@@ -15,7 +15,18 @@ export type FamilyNameResult = { ok: true; name: string } | { ok: false; message
  * mayúsculas y espacios, y rechaza números, puntos u otros signos.
  */
 export function normalizeFamilyName(input: string): FamilyNameResult {
-  const surnames = input.trim().replace(/\s+/g, ' ').replace(PREFIX, '');
+  let surnames = input.trim().replace(/\s+/g, ' ').replace(PREFIX, '');
+  // Aclaración opcional al final, p. ej. "Castro (Cristian)", para distinguir familias con el mismo apellido.
+  let note = '';
+  const paren = surnames.match(/^(.*?)\s*\(([^()]*)\)$/);
+  if (paren) {
+    surnames = paren[1].trim();
+    const noteWords = paren[2].trim().split(' ').filter(Boolean);
+    if (noteWords.length === 0 || noteWords.length > 2 || !noteWords.every((w) => WORD.test(w) && w.length >= 2)) {
+      return { ok: false, message: 'Entre paréntesis va solo un nombre para distinguir, p. ej. «Castro (Cristian)».' };
+    }
+    note = ` (${noteWords.map((w) => w.split(/(['’-])/).map((part) => (/^['’-]$/.test(part) ? part : capitalize(part))).join('')).join(' ')})`;
+  }
   const words = surnames.split(' ').filter(Boolean);
   const real = words.filter((w) => !PARTICLES.has(w.toLocaleLowerCase('es-CL')));
   if (!words.every((w) => WORD.test(w))) {
@@ -30,7 +41,7 @@ export function normalizeFamilyName(input: string): FamilyNameResult {
     // "o'higgins" → "O'Higgins", "pérez-cotapos" → "Pérez-Cotapos"
     return w.split(/(['’-])/).map((part) => (/^['’-]$/.test(part) ? part : capitalize(part))).join('');
   });
-  const name = `Familia ${fixed.join(' ')}`;
+  const name = `Familia ${fixed.join(' ')}${note}`;
   if (name.length > 80) return { ok: false, message: 'El nombre es demasiado largo.' };
   return { ok: true, name };
 }
