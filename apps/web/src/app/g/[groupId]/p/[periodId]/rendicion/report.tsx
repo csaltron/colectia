@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { can, formatClp, Permission, SurplusDestinationLabel, type Role, type SurplusDestination } from '@colectia/domain';
@@ -107,6 +108,13 @@ export function Report({ groupId, periodId }: { groupId: string; periodId: strin
               )}
               {data.closure.notes && <p className="text-body-md text-on-surface-variant">{data.closure.notes}</p>}
             </Card>
+          )}
+
+          {can(data.g?.roles ?? [], Permission.AUDIT_READ) && (
+            <p className="text-body-md text-on-surface-variant">
+              ¿Quién registró o anuló algo? Revisa la{' '}
+              <Link href={`/g/${groupId}/bitacora`} className="text-primary underline underline-offset-2">bitácora del curso</Link>.
+            </p>
           )}
 
           {canClose && (

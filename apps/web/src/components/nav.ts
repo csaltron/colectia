@@ -1,6 +1,6 @@
 import { can, Permission, type Role } from '@colectia/domain';
 
-export type Section = 'resumen' | 'actividades' | 'rendicion' | 'miembros';
+export type Section = 'resumen' | 'actividades' | 'rendicion' | 'miembros' | 'bitacora';
 
 /** Enlaces de la barra lateral de un curso según rol. */
 export function groupLinks(groupId: string, periodId: string | undefined, roles: Role[], active: Section) {
@@ -12,6 +12,9 @@ export function groupLinks(groupId: string, periodId: string | undefined, roles:
   }
   if (can(roles, Permission.MEMBERS_MANAGE)) {
     links.push({ href: `/g/${groupId}/miembros`, label: 'Miembros y familias', active: active === 'miembros' });
+  }
+  if (can(roles, Permission.AUDIT_READ)) {
+    links.push({ href: `/g/${groupId}/bitacora`, label: 'Bitácora', active: active === 'bitacora' });
   }
   return links;
 }

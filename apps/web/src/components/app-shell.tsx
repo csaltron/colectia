@@ -18,13 +18,16 @@ const ICONS: Record<string, React.ReactNode> = {
   Actividades: <path d="M7 3v3m10-3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   'Miembros y familias': <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1m20 0v-1a4 4 0 0 0-3-3.9M15 3.1a4 4 0 0 1 0 7.8M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" />,
   Rendición: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Zm0 0v5h5M9 13h6m-6 4h6" />,
+  Bitácora: <path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4" />,
   'Mis cursos': <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
 };
 
 const SHORT: Record<string, string> = { 'Miembros y familias': 'Miembros', 'Resumen financiero': 'Resumen', 'Mis cursos': 'Cursos' };
 
 /** Barra inferior en móvil (diseño Stitch del apoderado). Se oculta en escritorio. */
-function MobileNav({ links }: { links: { href: string; label: string; active?: boolean }[] }) {
+function MobileNav({ links: all }: { links: { href: string; label: string; active?: boolean }[] }) {
+  // Caben 5 accesos. Si sobran, la bitácora sale de la barra (se llega desde Rendición), salvo que sea la página actual.
+  const links = all.length > 5 ? all.filter((l) => l.label !== 'Bitácora' || l.active) : all;
   return (
     <nav
       aria-label="Navegación principal móvil"
