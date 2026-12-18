@@ -22,6 +22,8 @@ export const closePeriodSchema = z.object({
     .array(z.object({ destination: z.enum(SurplusDestination), amount: z.number().int().positive(), note: z.string().trim().max(200).optional() }))
     .max(4),
   notes: z.string().trim().max(500).optional(),
+  /** Texto escrito por quien cierra, p. ej. "Cerrar período 2026". */
+  confirmation: z.string().max(100),
 });
 export type ClosePeriodInput = z.infer<typeof closePeriodSchema>;
 
@@ -41,5 +43,24 @@ export function assertAllocationsMatch(finalBalance: Clp, allocations: readonly 
   }
   if (total !== finalBalance) {
     throw new DomainError('ALLOCATION_MISMATCH', `Los destinos suman ${total} y el excedente es ${finalBalance}. Deben coincidir.`);
+  }
+}
+
+/** Frase que hay que escribir para cerrar el período (estilo "zona de peligro" de GitHub). */
+export function closeConfirmationPhrase(year: number): string {
+  return `Cerrar período ${year}`;
+}
+
+const foldPhrase = (t: string) =>
+  t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Acepta mayúsculas distintas, espacios extra y "periodo" sin tilde; nada más. */
+export function matchesCloseConfirmation(text: string, year: number): boolean {
+  return foldPhrase(text) === foldPhrase(closeConfirmationPhrase(year));
+}
+
+export function assertCloseConfirmation(text: string, year: number): void {
+  if (!matchesCloseConfirmation(text, year)) {
+    throw new DomainError('CONFIRMATION_MISMATCH', `Para cerrar, escribe exactamente: ${closeConfirmationPhrase(year)}`);
   }
 }

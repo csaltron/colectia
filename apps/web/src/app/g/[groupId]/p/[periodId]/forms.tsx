@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { formatClp, overdraftWarning, previewContributionPlan, SurplusDestination, SurplusDestinationLabel } from '@colectia/domain';
+import { closeConfirmationPhrase, formatClp, matchesCloseConfirmation, overdraftWarning, previewContributionPlan, SurplusDestination, SurplusDestinationLabel } from '@colectia/domain';
 import { buttonPrimary, buttonSecondary, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
 import { api, API_URL } from '@/lib/api';
 
@@ -429,9 +429,11 @@ export function CloseDialog({
   const [amounts, setAmounts] = useState<Record<string, string>>({ CARRY_OVER: balance > 0 ? String(balance) : '' });
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [generalNote, setGeneralNote] = useState('');
-  const [confirm, setConfirm] = useState(false);
+  const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const phrase = closeConfirmationPhrase(year);
+  const confirmed = matchesCloseConfirmation(typed, year);
 
   const allocations = dests
     .map((d) => ({ destination: d, amount: parseClpInput(amounts[d] ?? ''), note: notes[d] || undefined }))
@@ -447,7 +449,7 @@ export function CloseDialog({
     try {
       const res = await api<{ nextPeriodId?: string }>(`/groups/${groupId}/periods/${periodId}/close`, {
         method: 'POST',
-        body: JSON.stringify({ allocations, notes: generalNote || undefined }),
+        body: JSON.stringify({ allocations, notes: generalNote || undefined, confirmation: typed }),
       });
       onSaved(res.nextPeriodId);
     } catch (err) {
@@ -482,14 +484,26 @@ export function CloseDialog({
         <Field label="Observaciones (opcional)">
           <input placeholder="Acordado en reunión de apoderados del 2 de diciembre" value={generalNote} onChange={(e) => setGeneralNote(e.target.value)} className={inputClass} />
         </Field>
-        <label className="flex items-start gap-gutter-sm text-body-md text-on-surface">
-          <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-1 accent-primary" />
-          <span>Entiendo que el período quedará cerrado: se podrá consultar y descargar su rendición, pero no modificar.</span>
-        </label>
+        <div className="rounded-md border border-error/40 bg-error-container/30 p-3 flex flex-col gap-gutter-sm">
+          <p className="text-body-md text-on-surface">
+            Esta acción no se puede deshacer. El período quedará en modo lectura: se podrá consultar y descargar su rendición, pero no registrar, anular ni corregir nada.
+          </p>
+          <Field label={`Para confirmar, escribe «${phrase}»`}>
+            <input
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="close-phrase"
+              className={inputClass}
+            />
+          </Field>
+          <span id="close-phrase" className="sr-only">Frase requerida: {phrase}</span>
+        </div>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex justify-end gap-gutter-sm">
           <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
-          <button disabled={busy || !confirm || !matches} className={buttonPrimary}>{busy ? 'Cerrando…' : 'Cerrar período'}</button>
+          <button disabled={busy || !confirmed || !matches} className={`${buttonPrimary} bg-error! disabled:opacity-50`}>{busy ? 'Cerrando…' : `Cerrar período ${year}`}</button>
         </div>
       </form>
     </Dialog>

@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   assertAllocationsMatch,
+  assertCloseConfirmation,
   assertContributionCorrectable,
   DomainError,
   assertCanVoid,
@@ -22,9 +23,6 @@ import {
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-
-/** Transacciones serializables: evitan que dos pagos simultáneos sobrepasen un aporte. */
-export const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable };
 
 @Injectable()
 export class FinanceService {
@@ -83,7 +81,7 @@ export class FinanceService {
   }
 
   async createMovement(groupId: string, actorId: string, input: CreateMovementInput) {
-    return this.prisma.$transaction((tx) => this.createMovementTx(tx, groupId, actorId, input), SERIALIZABLE);
+    return this.prisma.serializable((tx) => this.createMovementTx(tx, groupId, actorId, input));
   }
 
   /** Reglas de un movimiento nuevo, reutilizables dentro de otra transacción (p. ej. aprobar un pago informado). */
@@ -130,7 +128,7 @@ export class FinanceService {
   }
 
   async voidMovement(groupId: string, actorId: string, movementId: string, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const movement = await tx.movement.findFirst({
         where: { id: movementId, period: { groupId } },
         include: { period: { select: { status: true } } },
@@ -154,7 +152,7 @@ export class FinanceService {
         },
       });
       return voided;
-    }, SERIALIZABLE);
+    });
   }
 
   /** Crea un plan y genera un aporte por familia y vencimiento. */
@@ -237,7 +235,7 @@ export class FinanceService {
 
   /** Anular una cuota sin pagos. Queda visible como anulada, con su motivo. */
   async voidContribution(groupId: string, actorId: string, contributionId: string, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
       assertContributionCorrectable(usage);
       const updated = await tx.contribution.update({ where: { id: c.id }, data: { voided: true, voidReason: reason.trim() } });
@@ -245,12 +243,12 @@ export class FinanceService {
         data: { groupId, actorId, action: 'contribution.void', entity: 'Contribution', entityId: c.id, before: { voided: false }, after: { voided: true, voidReason: updated.voidReason } },
       });
       return updated;
-    }, SERIALIZABLE);
+    });
   }
 
   /** Corregir monto o vencimiento de una cuota sin pagos. */
   async updateContribution(groupId: string, actorId: string, contributionId: string, input: UpdateContributionInput) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
       assertContributionCorrectable(usage);
       if (input.dueDate) assertDateInPeriod(input.dueDate, c.period.year);
@@ -273,12 +271,12 @@ export class FinanceService {
         },
       });
       return updated;
-    }, SERIALIZABLE);
+    });
   }
 
   /** Eximir una cuota sin pagos, o quitarle la exención. */
   async setContributionExempt(groupId: string, actorId: string, contributionId: string, input: ExemptContributionInput) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const { c, usage } = await this.correctableContribution(tx, groupId, contributionId);
       if (input.exempt) assertContributionCorrectable(usage);
       else if (usage.voided) throw new DomainError('ALREADY_VOIDED', 'La cuota ya está anulada.');
@@ -298,7 +296,7 @@ export class FinanceService {
         },
       });
       return updated;
-    }, SERIALIZABLE);
+    });
   }
 
   /**
@@ -306,7 +304,7 @@ export class FinanceService {
    * Si alguna cuota tiene dinero asociado no se anula nada: se indica qué familias revisar.
    */
   async voidPlan(groupId: string, actorId: string, planId: string, reason: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const plan = await tx.contributionPlan.findFirst({
         where: { id: planId, period: { groupId } },
         include: {
@@ -338,7 +336,7 @@ export class FinanceService {
         data: { groupId, actorId, action: 'plan.void', entity: 'ContributionPlan', entityId: plan.id, after: { reason: reason.trim(), voided: ids.length } },
       });
       return { voided: ids.length };
-    }, SERIALIZABLE);
+    });
   }
 
   /** Aportes con estado derivado. familyIds limita al apoderado a los de su familia. */
@@ -431,10 +429,11 @@ export class FinanceService {
    * Un traspaso crea (o suma al) fondo inicial del período siguiente.
    */
   async closePeriod(groupId: string, actorId: string, periodId: string, input: ClosePeriodInput) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.serializable(async (tx) => {
       const period = await tx.period.findFirst({ where: { id: periodId, groupId } });
       if (!period) throw new NotFoundException('Período no encontrado.');
       assertPeriodOpen(period.status === 'CLOSED');
+      assertCloseConfirmation(input.confirmation, period.year);
       const movements = await tx.movement.findMany({ where: { periodId }, select: { type: true, amount: true, status: true } });
       const { balance } = computeBalance(period.openingBalance, movements);
       assertAllocationsMatch(balance, input.allocations);
@@ -465,7 +464,7 @@ export class FinanceService {
         data: { groupId, actorId, action: 'period.close', entity: 'Period', entityId: periodId, after: { finalBalance: balance, allocations: input.allocations, nextPeriodId } },
       });
       return { closure, nextPeriodId };
-    }, SERIALIZABLE);
+    });
   }
 
   getClosure(periodId: string) {

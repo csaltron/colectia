@@ -9,7 +9,7 @@ import {
   type ReviewPaymentReportInput,
 } from '@colectia/domain';
 import { randomUUID } from 'node:crypto';
-import { FinanceService, SERIALIZABLE } from '../finance/finance.service.js';
+import { FinanceService } from '../finance/finance.service.js';
 import { Mailer } from '../mail/mailer.js';
 import { paymentReviewedEmail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -107,7 +107,7 @@ export class PaymentReportsService {
   }
 
   async review(groupId: string, actorId: string, reportId: string, input: ReviewPaymentReportInput) {
-    const outcome = await this.prisma.$transaction(async (tx) => {
+    const outcome = await this.prisma.serializable(async (tx) => {
       const report = await tx.paymentReport.findFirst({
         where: { id: reportId, period: { groupId } },
         include: { contribution: { select: { concept: true } } },
@@ -145,7 +145,7 @@ export class PaymentReportsService {
         data: { groupId, actorId, action: 'payment-report.approve', entity: 'PaymentReport', entityId: report.id, after: { movementId: movement.id } },
       });
       return { report, movementId: movement.id };
-    }, SERIALIZABLE);
+    });
 
     await this.notify(groupId, outcome.report, input).catch((e: Error) => this.logger.error(`Aviso de revisión no enviado: ${e.message}`));
     return { status: input.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', movementId: outcome.movementId };

@@ -37,3 +37,20 @@ describe('corrección de cuotas', () => {
     });
   });
 });
+
+import { assertCloseConfirmation, closeConfirmationPhrase, matchesCloseConfirmation } from './index.js';
+
+describe('confirmación escrita para cerrar el período', () => {
+  it('pide la frase con el año del período', () => {
+    expect(closeConfirmationPhrase(2026)).toBe('Cerrar período 2026');
+  });
+
+  it('tolera mayúsculas, espacios y la tilde, pero no otro año ni otro texto', () => {
+    expect(matchesCloseConfirmation('Cerrar período 2026', 2026)).toBe(true);
+    expect(matchesCloseConfirmation('  cerrar   PERIODO 2026 ', 2026)).toBe(true);
+    expect(matchesCloseConfirmation('Cerrar período 2027', 2026)).toBe(false);
+    expect(matchesCloseConfirmation('Cerrar 2026', 2026)).toBe(false);
+    expect(matchesCloseConfirmation('', 2026)).toBe(false);
+    expect(() => assertCloseConfirmation('si', 2026)).toThrow(/Cerrar período 2026/);
+  });
+});

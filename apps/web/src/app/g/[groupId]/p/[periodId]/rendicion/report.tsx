@@ -110,8 +110,9 @@ export function Report({ groupId, periodId }: { groupId: string; periodId: strin
           )}
 
           {canClose && (
-            <Card className="flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md border-error/30!">
+            <Card className="flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md border-error! border-2!">
               <div className="flex flex-col gap-1">
+                <span className="text-label-sm text-error uppercase tracking-wide">Zona de peligro</span>
                 <h2 className="font-headline font-semibold text-title-md text-on-surface">Cerrar período {data.s.period.year}</h2>
                 <p className="text-body-md text-on-surface-variant">
                   Último paso del año. Define el destino del saldo y deja el período en modo lectura. No se puede deshacer, así que descarga y revisa la rendición antes.
