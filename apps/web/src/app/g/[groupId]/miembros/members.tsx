@@ -169,7 +169,7 @@ function FamilyNameInput({ value, onChange, autoFocus }: { value: string; onChan
 }
 
 function FamilyNameHint({ preview }: { preview: ReturnType<typeof normalizeFamilyName> | null }) {
-  if (!preview) return <p className="text-label-sm font-normal text-on-surface-variant">Apellidos del estudiante, sin números ni curso.</p>;
+  if (!preview) return <p className="text-label-sm font-normal text-on-surface-variant">Apellidos del estudiante, sin números ni curso. Si dos familias comparten apellido, agrega un nombre entre paréntesis: Castro (Cristian).</p>;
   return preview.ok ? (
     <p className="text-label-sm font-normal text-on-surface-variant">Quedará como «{preview.name}».</p>
   ) : (

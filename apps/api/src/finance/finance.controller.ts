@@ -35,9 +35,9 @@ export class FinanceController {
 
   @Get('periods/:periodId/movements')
   async movements(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
-    await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
+    const access = await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
     await this.finance.getPeriod(groupId, periodId);
-    return this.finance.listMovements(periodId);
+    return this.finance.listMovements(periodId, can(access.roles, Permission.CONTRIBUTIONS_READ_ALL) ? 'all' : access.familyIds);
   }
 
   @Post('movements')

@@ -51,7 +51,7 @@ export class GroupsService {
   private async assertFamilyNameFree(groupId: string, displayName: string, exceptId?: string) {
     const others = await this.prisma.family.findMany({ where: { groupId, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { displayName: true } });
     if (others.some((f) => familyKey(f.displayName) === familyKey(displayName))) {
-      throw new ConflictException(`Ya existe «${displayName}» en el curso. Agrega el segundo apellido para distinguirla.`);
+      throw new ConflictException(`Ya existe «${displayName}» en el curso. Agrega el segundo apellido o un nombre entre paréntesis, p. ej. «Castro (Cristian)».`);
     }
   }
 

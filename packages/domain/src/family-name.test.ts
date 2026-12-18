@@ -19,10 +19,18 @@ describe('nombre homogéneo de familia', () => {
     expect(name("o'higgins pérez-cotapos")).toBe("Familia O'Higgins Pérez-Cotapos");
   });
 
+  it('admite un nombre entre paréntesis para distinguir familias con el mismo apellido', () => {
+    expect(name('castro (cristian)')).toBe('Familia Castro (Cristian)');
+    expect(name('Familia Castro González ( ana maría )')).toBe('Familia Castro González (Ana María)');
+    expect(name('Castro ()')).toMatch(/^ERROR: Entre paréntesis/);
+    expect(name('Castro (3°B)')).toMatch(/^ERROR: Entre paréntesis/);
+    expect(name('(Cristian)')).toMatch(/^ERROR/);
+  });
+
   it('rechaza números, signos, vacío o demasiados apellidos', () => {
     expect(name('Familia')).toMatch(/^ERROR/);
     expect(name('Pérez 2')).toMatch(/^ERROR: El nombre solo admite letras/);
-    expect(name('Martina (Pérez)')).toMatch(/^ERROR/);
+    expect(name('Pérez.')).toMatch(/^ERROR/);
     expect(name('Uno Dos Tres Cuatro')).toMatch(/^ERROR: Usa como máximo/);
   });
 
