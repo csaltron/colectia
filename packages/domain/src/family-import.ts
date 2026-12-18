@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizeFamilyName } from './family-name.js';
 
 export const MAX_IMPORT_ROWS = 200;
 
@@ -52,13 +53,15 @@ export function parseFamilyImport(table: readonly (readonly unknown[])[]): Famil
   for (let i = start; i < cells.length; i++) {
     const line = i + 1;
     const r = cells[i];
-    const displayName = (r[cols.name] ?? '').replace(/\s+/g, ' ');
+    const rawName = (r[cols.name] ?? '').replace(/\s+/g, ' ');
     const rawEmail = cols.email >= 0 ? (r[cols.email] ?? '') : '';
-    if (!displayName && !rawEmail) continue; // fila vacía
-    if (displayName.length < 2 || displayName.length > 80) {
-      errors.push({ line, message: 'El nombre de la familia debe tener entre 2 y 80 caracteres.' });
+    if (!rawName && !rawEmail) continue; // fila vacía
+    const normalized = normalizeFamilyName(rawName);
+    if (!normalized.ok) {
+      errors.push({ line, message: `"${rawName}": ${normalized.message}` });
       continue;
     }
+    const displayName = normalized.name;
     const key = familyKey(displayName);
     if (seen.has(key)) {
       errors.push({ line, message: `"${displayName}" está repetida en la planilla.` });

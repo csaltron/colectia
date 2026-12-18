@@ -15,6 +15,14 @@ export const RoleLabel: Record<Role, string> = {
   GUARDIAN: 'Apoderado',
 };
 
+/** Qué puede hacer cada rol, en una frase. Se muestra al invitar y en la ayuda. */
+export const RoleDescription: Record<Role, string> = {
+  ADMIN: 'Configura el curso, invita y quita miembros, corrige familias y cuotas, y es el único que cierra el período.',
+  TREASURER: 'Registra ingresos y egresos con comprobante, crea y corrige cobros, valida los pagos que informan las familias y envía la rendición.',
+  BOARD: 'Organiza actividades y su presupuesto, y revisa todas las finanzas sin modificarlas.',
+  GUARDIAN: 'Ve las finanzas del curso y las cuotas de su familia, e informa sus pagos.',
+};
+
 export const Permission = {
   GROUP_MANAGE: 'group:manage',
   MEMBERS_MANAGE: 'members:manage',

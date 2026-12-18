@@ -7,6 +7,8 @@ import {
   createFamilySchema,
   createGroupSchema,
   createPeriodSchema,
+  changeRoleSchema,
+  renameFamilySchema,
   inviteMemberSchema,
   Permission,
 } from '@colectia/domain';
@@ -70,6 +72,38 @@ export class GroupsController {
     await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
     if (!file) throw new BadRequestException('Adjunta una planilla .xlsx o .csv.');
     return this.groups.importFamilies(groupId, user.id, file.buffer, { dryRun: dryRun === '1' || dryRun === 'true', invite: body?.invite === 'true' });
+  }
+
+  @Post('groups/:groupId/families/:familyId')
+  @UseGuards(SessionGuard)
+  @HttpCode(200)
+  async renameFamily(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('familyId') familyId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    return this.groups.renameFamily(groupId, user.id, familyId, parseBody(renameFamilySchema, body).displayName);
+  }
+
+  @Post('groups/:groupId/invitations/:invitationId/revoke')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  async revokeInvitation(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('invitationId') invitationId: string) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    await this.groups.revokeInvitation(groupId, user.id, invitationId);
+  }
+
+  @Post('groups/:groupId/memberships/:membershipId/remove')
+  @UseGuards(SessionGuard)
+  @HttpCode(204)
+  async removeMembership(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('membershipId') membershipId: string) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    await this.groups.removeMembership(groupId, user.id, membershipId);
+  }
+
+  @Post('groups/:groupId/memberships/:membershipId/role')
+  @UseGuards(SessionGuard)
+  @HttpCode(200)
+  async changeRole(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('membershipId') membershipId: string, @Body() body: unknown) {
+    await this.access.require(user.id, groupId, Permission.MEMBERS_MANAGE);
+    return this.groups.changeRole(groupId, user.id, membershipId, parseBody(changeRoleSchema, body).role);
   }
 
   @Post('groups/:groupId/families/:familyId/active')
