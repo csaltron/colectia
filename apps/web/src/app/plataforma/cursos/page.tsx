@@ -70,11 +70,12 @@ export default function PlataformaCursosPage() {
               <p className="p-gutter-md text-body-md text-on-surface-variant">Sin resultados.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px]">
+                <table className="w-full min-w-[960px]">
                   <thead className="bg-surface-container-low">
                     <tr>
-                      <th className={th}>Curso</th>
+                      <th className={`${th} min-w-48`}>Curso</th>
                       <th className={th}>Administración</th>
+                      <th className={th}>Correo</th>
                       <th className={`${th} text-right`}>Familias</th>
                       <th className={`${th} text-right`}>Miembros</th>
                       <th className={th}>Período</th>
@@ -97,9 +98,24 @@ export default function PlataformaCursosPage() {
                           ) : (
                             <div className="flex flex-col gap-1">
                               {g.admins.map((a) => (
-                                <span key={a.email} className="text-body-md text-on-surface" title={a.email}>{persona(a)}</span>
+                                a.name ? (
+                                  <span key={a.email} className="text-body-md text-on-surface">{a.name}</span>
+                                ) : (
+                                  <span key={a.email} className="text-body-md text-on-surface-variant italic">Sin nombre</span>
+                                )
                               ))}
                               {g.admins.length === 1 && <span><Badge tone="warn">Único</Badge></span>}
+                            </div>
+                          )}
+                        </td>
+                        <td className={td}>
+                          {g.admins.length === 0 ? (
+                            <span className="text-on-surface-variant">—</span>
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              {g.admins.map((a) => (
+                                <span key={a.email} className="text-body-md text-on-surface-variant whitespace-nowrap">{a.email}</span>
+                              ))}
                             </div>
                           )}
                         </td>
