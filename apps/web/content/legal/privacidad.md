@@ -12,7 +12,7 @@ La directiva de cada curso decide qué información registra en Colectia, a qui�
 
 - Tu cuenta: correo, nombre y preferencias de la aplicación.
 - Tu acceso: los enlaces de ingreso que pides y tus sesiones abiertas. No usamos contraseñas.
-- Tu participación en el curso: rol, familia a la que perteneces, invitaciones recibidas, y la fecha y versión de la política que aceptaste.
+- Tu participación en el curso: rol, familia a la que perteneces, invitaciones recibidas, y la fecha y versión de esta política y de los términos de uso que aceptaste.
 - Tu familia: nombre visible (por ejemplo, «Familia Pérez Soto»), cuotas, pagos, y exenciones con su motivo.
 - Pagos que informas: monto, fecha, nota y comprobante.
 - Comprobantes de ingresos y gastos que sube tesorería.
@@ -40,7 +40,7 @@ Algunos datos los entregas tú, como tu nombre y tus comprobantes. Otros los ing
 
 No vendemos datos, no mostramos publicidad, no usamos herramientas de seguimiento de terceros y no tomamos decisiones automatizadas sobre las personas.
 
-Tratamos tus datos con tu autorización, que das al aceptar esta política. Puedes retirarla cuando quieras; el retiro no afecta lo que se hizo antes.
+Tratamos tus datos con tu autorización, que das al aceptar esta política la primera vez que entras o al aceptar una invitación. Puedes retirarla cuando quieras; el retiro no afecta lo que se hizo antes.
 
 ## 6. Quién los ve
 
@@ -83,7 +83,7 @@ No hay un plazo máximo: si el curso no cierra el período, esos comprobantes no
 
 Los comprobantes que tesorería adjuntó por su cuenta a pagos de tu familia no se borran con tu cuenta, sino al eliminar los datos de la familia.
 
-Conservamos un identificador interno, la fecha y versión de tu aceptación de esta política, y las acciones que hiciste en el curso, que quedan firmadas como «Persona eliminada». Los movimientos, montos y fechas se mantienen, porque son las cuentas del curso.
+Conservamos un identificador interno, la fecha y versión de tu aceptación de esta política y de los términos de uso, y las acciones que hiciste en el curso, que quedan firmadas como «Persona eliminada». Los movimientos, montos y fechas se mantienen, porque son las cuentas del curso.
 
 Hay situaciones que debes resolver antes de eliminarla desde la aplicación:
 

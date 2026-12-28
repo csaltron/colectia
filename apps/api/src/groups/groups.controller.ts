@@ -138,8 +138,8 @@ export class GroupsController {
   @Post('invitations/accept')
   @Limit({ bucket: 'invitations.accept', max: 30, windowMs: 15 * 60 * 1000 })
   async accept(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    const { token, name } = parseBody(acceptInvitationSchema, body);
-    const { userId, groupId } = await this.groups.acceptInvitation(token, name);
+    const { token, name, accepted } = parseBody(acceptInvitationSchema, body);
+    const { userId, groupId } = await this.groups.acceptInvitation(token, name, accepted);
     setSessionCookie(res, await this.auth.createSession(userId));
     return { groupId };
   }

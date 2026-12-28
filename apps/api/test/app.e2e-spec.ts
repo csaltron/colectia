@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module.js';
 import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal, CURRENT_LEGAL } from './legal.js';
 
 describe('Colectia API (e2e)', () => {
   let app: INestApplication;
@@ -23,7 +24,7 @@ describe('Colectia API (e2e)', () => {
     const cookie = res.headers['set-cookie'] as unknown as string[];
     // El enlace es de un solo uso.
     await request(app.getHttpServer()).post('/auth/verify').send({ token }).expect(401);
-    return cookie[0].split(';')[0];
+    return acceptLegal(app, cookie[0].split(';')[0]);
   }
 
   beforeAll(async () => {
@@ -203,16 +204,16 @@ describe('Colectia API (e2e)', () => {
     expect(preview.body).toMatchObject({ email: guardianEmail, role: 'GUARDIAN', groupName: '1° Básico A' });
 
     // Sin aceptar la política no entra.
-    await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: false }).expect(400);
-    const accepted = await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: true }).expect(201);
+    await http().post('/invitations/accept').send({ token, name: 'María Soto', accepted: { privacy: CURRENT_LEGAL.privacy } }).expect(400);
+    const accepted = await http().post('/invitations/accept').send({ token, name: 'María Soto', accepted: CURRENT_LEGAL }).expect(201);
     const gCookie = (accepted.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
-    await http().post('/invitations/accept').send({ token, name: 'María Soto', acceptPrivacy: true }).expect(410);
+    await http().post('/invitations/accept').send({ token, name: 'María Soto', accepted: CURRENT_LEGAL }).expect(410);
 
     const mine = await http().get('/me/groups').set('Cookie', gCookie).expect(200);
     expect(mine.body).toHaveLength(1);
     expect(mine.body[0].roles).toEqual(['GUARDIAN']);
-    const user = await prisma.user.findUniqueOrThrow({ where: { email: guardianEmail }, include: { consents: true } });
-    expect(user.consents).toHaveLength(1);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: guardianEmail }, include: { consents: true, termsAcceptances: true } });
+    expect([user.consents.length, user.termsAcceptances.length]).toEqual([1, 1]);
 
     // El apoderado no administra miembros.
     await http().get(`/groups/${gid}/admin`).set('Cookie', gCookie).expect(403);

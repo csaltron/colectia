@@ -21,7 +21,7 @@ export default function LoginPage() {
           <p className="text-body-md text-on-surface-variant">
             ¿Te invitaron a un curso? Usa el correo en el que recibiste la invitación.
           </p>
-          <LegalNote action="continuar" />
+          <LegalNote />
         </section>
       </main>
       <AuthFooter />

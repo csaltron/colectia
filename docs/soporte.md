@@ -22,7 +22,7 @@ Pasa si deja de responder, pierde su cuenta de correo o fallece. Tesorería y di
 
    En Cloud Run: ejecútalo como job con la imagen de la API y `--command node --args dist/support/invite-admin.js,...`.
 
-5. La persona recibe la invitación por correo, acepta la política de privacidad y queda como administradora.
+5. La persona recibe la invitación por correo, acepta los términos y la política de privacidad y queda como administradora.
 
 Qué queda registrado:
 

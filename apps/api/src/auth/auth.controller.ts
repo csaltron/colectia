@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { updateProfileSchema, userPreferencesSchema } from '@colectia/domain';
+import { legalAcceptanceSchema, updateProfileSchema, userPreferencesSchema } from '@colectia/domain';
 import { Limit } from '../common/rate-limit.guard.js';
 import { parseBody } from '../common/zod.js';
 import { AuthService } from './auth.service.js';
+import { AllowWithoutAcceptance } from './legal.js';
 import { CurrentUser, readCookie, SESSION_COOKIE, SessionGuard, type AuthUser } from './session.guard.js';
 
 export function setSessionCookie(res: Response, session: { sessionToken: string; expiresAt: Date }) {
@@ -51,8 +52,18 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(SessionGuard)
+  @AllowWithoutAcceptance()
   me(@CurrentUser() user: AuthUser) {
     return user;
+  }
+
+  /** Acepta los textos legales vigentes, después de ingresar: así queda probado que fue la persona dueña del correo. */
+  @Post('me/legal')
+  @UseGuards(SessionGuard)
+  @AllowWithoutAcceptance()
+  @HttpCode(204)
+  async acceptLegal(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    await this.auth.acceptLegal(user.id, parseBody(legalAcceptanceSchema, body));
   }
 
   /** Cambiar el nombre propio. Es el mismo en todos los cursos de la persona. */

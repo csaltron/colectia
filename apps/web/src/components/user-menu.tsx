@@ -168,7 +168,7 @@ function NameDialog({ me, onClose, onSaved }: { me: Me; onClose: () => void; onS
 }
 
 /** Irreversible: primero explica qué lo impide, si algo lo impide, y se confirma escribiendo el correo. */
-function DeleteAccountDialog({ me, onClose }: { me: Me; onClose: () => void }) {
+export function DeleteAccountDialog({ me, onClose }: { me: Pick<Me, 'email'>; onClose: () => void }) {
   const [blockers, setBlockers] = useState<{ code: string; message: string }[] | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);

@@ -9,6 +9,7 @@ import { Mailer, type MailMessage } from '../src/mail/mailer.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { RemindersService } from '../src/reminders/reminders.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal } from './legal.js';
 
 describe('Cobranza (e2e)', () => {
   let app: INestApplication;
@@ -20,7 +21,7 @@ describe('Cobranza (e2e)', () => {
     const token = `cob-${email}-${Date.now()}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
 
   /** Curso con tesorero, dos familias (una con apoderado) y una cuota vencida para cada una. */
