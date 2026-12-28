@@ -74,7 +74,11 @@ Un dato eliminado sigue un tiempo en las copias de seguridad: los archivos, 7 d�
 
 Puedes eliminar tu cuenta desde el menú de tu avatar, o pedirlo por correo.
 
-Borramos tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y los comprobantes de los pagos que informaste, con sus notas, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+Borramos de inmediato tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y las notas y nombres de archivo de los pagos que informaste, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+
+Los comprobantes de los pagos que informaste respaldan la rendición. Por eso se conservan mientras el período está abierto y se borran cuando el curso lo cierra. Los de períodos ya cerrados se borran de inmediato. Hasta su borrado los ven las mismas personas que antes: tesorería y la administración del curso.
+
+No hay un plazo máximo: si el curso no cierra el período, esos comprobantes no se borran solos. En ese caso, escríbenos y revisaremos tu solicitud.
 
 Los comprobantes que tesorería adjuntó por su cuenta a pagos de tu familia no se borran con tu cuenta, sino al eliminar los datos de la familia.
 
@@ -93,7 +97,9 @@ Si no puedes resolverlas, escríbenos y revisaremos tu solicitud. Podemos adelan
 
 Lo hace la administración del curso cuando la familia ya no participa y no tiene cuotas pendientes ni pagos por revisar en un período abierto. También puedes pedírnoslo. La ayuda explica los pasos en [Eliminar datos](/ayuda/eliminar-datos).
 
-El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran los comprobantes de sus pagos, tanto los que informó como los que adjuntó tesorería, además de sus notas y los motivos de exención. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
+El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran de inmediato sus notas y los motivos por los que se le eximió de una cuota. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
+
+Los comprobantes de sus pagos, tanto los que informó como los que adjuntó tesorería, siguen la regla de la sección 9: se conservan mientras el período está abierto y se borran cuando se cierra, sin plazo máximo. Hasta entonces, los que adjuntó tesorería siguen visibles para todo el curso.
 
 La eliminación no alcanza los textos que tesorería escribió a mano, las boletas de gastos ni las rendiciones ya descargadas. Si tu nombre aparece en uno de esos textos o boletas, indícanos dónde y lo revisaremos.
 
