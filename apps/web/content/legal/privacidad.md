@@ -68,13 +68,15 @@ Guardamos los datos mientras tu cuenta y el curso existan. Hoy no hay un plazo q
 
 Las sesiones vencen a los 30 días, los enlaces de ingreso a los 15 minutos y las invitaciones a los 14 días. Después dejan de servir, pero su registro se conserva hasta que se eliminan los datos asociados.
 
-Los respaldos se reemplazan de forma continua. Un dato eliminado puede seguir en ellos hasta por [PENDIENTE: confirmar al desplegar; la configuración prevista guarda 14 copias diarias].
+Un dato eliminado sigue un tiempo en las copias de seguridad: los archivos, 7 días, y la base de datos, hasta que se reemplazan las 14 copias diarias. [PENDIENTE: confirmar al desplegar]
 
 ## 9. Cómo eliminar tu cuenta
 
 Puedes eliminar tu cuenta desde el menú de tu avatar, o pedirlo por correo.
 
-Borramos tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y los comprobantes de los pagos que informaste, con sus notas. Tu correo también sale de las invitaciones y de la bitácora.
+Borramos tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y los comprobantes de los pagos que informaste, con sus notas, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+
+Los comprobantes que tesorería adjuntó por su cuenta a pagos de tu familia no se borran con tu cuenta, sino al eliminar los datos de la familia.
 
 Conservamos un identificador interno, la fecha y versión de tu aceptación de esta política, y las acciones que hiciste en el curso, que quedan firmadas como «Persona eliminada». Los movimientos, montos y fechas se mantienen, porque son las cuentas del curso.
 
@@ -82,15 +84,16 @@ Hay situaciones que debes resolver antes de eliminarla desde la aplicación:
 
 - Si eres la única persona que administra un curso, primero nombra a otra.
 - Si tienes un pago por revisar, espera a que tesorería lo apruebe o rechace.
-- Si registraste o validaste dinero en un período abierto, espera a su cierre. [PENDIENTE: por decidir]
+- Si registraste o validaste dinero en un período abierto, espera a su cierre.
+- Si tu correo administra la plataforma Colectia, primero hay que quitarle ese permiso.
 
-Si no puedes resolverlas, escríbenos y revisaremos tu solicitud.
+Si no puedes resolverlas, escríbenos y revisaremos tu solicitud. Podemos adelantar la eliminación aunque el período siga abierto.
 
 ## 10. Cómo eliminar los datos de una familia
 
-Lo hace la administración del curso cuando la familia ya no participa y no tiene cuotas pendientes en un período abierto. También puedes pedírnoslo.
+Lo hace la administración del curso cuando la familia ya no participa y no tiene cuotas pendientes ni pagos por revisar en un período abierto. También puedes pedírnoslo. La ayuda explica los pasos en [Eliminar datos](/ayuda/eliminar-datos).
 
-El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran los comprobantes que informó, sus notas y los motivos de exención. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
+El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran los comprobantes de sus pagos, tanto los que informó como los que adjuntó tesorería, además de sus notas y los motivos de exención. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
 
 La eliminación no alcanza los textos que tesorería escribió a mano, las boletas de gastos ni las rendiciones ya descargadas. Si tu nombre aparece en uno de esos textos o boletas, indícanos dónde y lo revisaremos.
 
