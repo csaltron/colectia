@@ -55,13 +55,15 @@ También podemos entregar datos cuando una ley o un tribunal lo ordene.
 
 ## 7. Proveedores y lugar donde se guardan
 
-Estos proveedores tratan datos por encargo de Colectia:
+Colectia no guarda tus datos en Chile. Todo lo que el curso registra o sube se trata en otros países, a través de proveedores que trabajan por encargo de Colectia:
 
-- Google Cloud aloja la aplicación, la base de datos y los comprobantes. La base de datos y los comprobantes se guardan en Santiago de Chile. Los registros técnicos pueden quedar en otras ubicaciones de Google.
-- Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días.
+- Vercel entrega las páginas de la aplicación. Lo que envías y lo que ves pasa por sus servidores en Estados Unidos, pero la base de datos y los comprobantes no se guardan ahí. [PENDIENTE: confirmar la región al desplegar]
+- Render procesa la información y guarda los comprobantes y los registros técnicos en [PENDIENTE: país, según la región del servicio; Render no ofrece ninguna en Sudamérica].
+- Neon guarda la base de datos en São Paulo, Brasil. [PENDIENTE: confirmar la región al desplegar]
+- Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días. Ese contenido incluye el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
 - Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, y ambos pueden tratarlo fuera de Chile.
 
-Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
+Si cambiamos de proveedor o de país, actualizaremos esta sección y lo avisaremos como indica la sección 15.
 
 ## 8. Cuánto tiempo los guardamos
 
@@ -69,7 +71,7 @@ Guardamos los datos mientras tu cuenta y el curso existan. Hoy no hay un plazo q
 
 Las sesiones vencen a los 30 días, los enlaces de ingreso a los 15 minutos y las invitaciones a los 14 días. Después dejan de servir, pero su registro se conserva hasta que se eliminan los datos asociados.
 
-Un dato eliminado sigue un tiempo en las copias de seguridad: los archivos, 7 días, y la base de datos, hasta que se reemplazan las 14 copias diarias. [PENDIENTE: confirmar al desplegar]
+Un dato eliminado sigue un tiempo en las copias de seguridad: los comprobantes, 7 días, y la base de datos, hasta 35 días. [PENDIENTE: confirmar al configurar los respaldos]
 
 ## 9. Cómo eliminar tu cuenta
 
