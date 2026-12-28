@@ -21,7 +21,7 @@ Antes tienes que resolver esto, si aplica:
 1. En **Miembros**, desactiva la familia.
 2. Toca **Eliminar datos** y escribe el nombre de la familia para confirmar.
 
-Su nombre pasa a «Familia retirada» con un número. Se borran sus comprobantes de pago, notas y motivos de exención, y sus apoderados dejan de ver el curso como apoderados. Las cuentas de los apoderados no se eliminan: cada persona elimina la suya.
+Su nombre pasa a «Familia retirada» con un número. Se borran sus comprobantes de pago, sus notas y los motivos por los que se le eximió de una cuota. Sus apoderados dejan de ver el curso como apoderados. Las cuentas de los apoderados no se eliminan: cada persona elimina la suya.
 
 La familia no puede tener cuotas pendientes ni pagos por revisar en un período abierto.
 
