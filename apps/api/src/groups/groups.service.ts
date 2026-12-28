@@ -64,6 +64,10 @@ export class GroupsService {
     }
   }
 
+  private assertFamilyNotAnonymized(family: { anonymizedAt: Date | null }) {
+    if (family.anonymizedAt) throw new ConflictException('Los datos de esta familia se eliminaron. Si vuelve al curso, créala de nuevo.');
+  }
+
   async createFamily(groupId: string, userId: string, displayName: string) {
     await this.assertFamilyNameFree(groupId, displayName);
     const family = await this.prisma.family.create({ data: { groupId, displayName } });
@@ -74,6 +78,7 @@ export class GroupsService {
   async renameFamily(groupId: string, userId: string, familyId: string, displayName: string) {
     const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
     if (!family) throw new NotFoundException('Familia no encontrada.');
+    this.assertFamilyNotAnonymized(family);
     if (family.displayName === displayName) return family;
     await this.assertFamilyNameFree(groupId, displayName, familyId);
     const updated = await this.prisma.family.update({ where: { id: familyId }, data: { displayName } });
@@ -93,6 +98,8 @@ export class GroupsService {
 
   /** Nunca dejar el curso sin administrador activo. */
   private async assertNotLastAdmin(tx: Prisma.TransactionClient, groupId: string, membershipId: string) {
+    // Se cruza con la eliminación de cuentas, que bloquea el curso (PrivacyService.lockGroups).
+    await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "id" = ${groupId} FOR UPDATE`;
     const others = await tx.membership.count({ where: { groupId, role: 'ADMIN', status: 'ACTIVE', id: { not: membershipId } } });
     if (others === 0) throw new ConflictException('El curso debe tener al menos un administrador. Asigna otro antes de hacer este cambio.');
   }
@@ -143,6 +150,7 @@ export class GroupsService {
   async setFamilyActive(groupId: string, userId: string, familyId: string, active: boolean) {
     const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
     if (!family) throw new NotFoundException('Familia no encontrada.');
+    this.assertFamilyNotAnonymized(family);
     await this.prisma.family.update({ where: { id: familyId }, data: { active } });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: active ? 'family.activate' : 'family.deactivate', entity: 'Family', entityId: familyId } });
   }
@@ -207,6 +215,7 @@ export class GroupsService {
     if (familyId) {
       const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
       if (!family) throw new NotFoundException('Familia no encontrada.');
+      this.assertFamilyNotAnonymized(family);
     }
     if (role === 'GUARDIAN') {
       const conflict = await this.guardianConflict(groupId, email, familyId);

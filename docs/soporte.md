@@ -30,3 +30,27 @@ Qué queda registrado:
 - En el historial de la plataforma (`PlatformAuditLog`): tu correo, el curso, el correo invitado y el motivo. Solo lo ve la administración de Colectia.
 
 No hay botón para esto en la app a propósito: agregar un administrador da acceso a todas las finanzas del curso, y es el permiso más delicado de la plataforma.
+
+# Soporte: eliminar datos personales
+
+Lo normal es que no haga falta soporte: cada persona elimina su cuenta desde el menú del avatar y el administrador del curso elimina los datos de una familia desde Miembros. Usa el script cuando alguien lo pide por escrito y no puede entrar.
+
+1. Confirma que quien lo pide controla ese correo (que escriba desde él).
+2. Corre el script con las variables de la API. No pongas nombres ni correos en `--reason`: ese texto se conserva.
+
+   ```bash
+   cd apps/api
+   node dist/support/delete-data.js --email <correo> --by <tu correo de PLATFORM_ADMINS> --reason "Solicitud por correo del <fecha>"
+   node dist/support/delete-data.js --family <id> --by <tu correo> --reason "..."
+   ```
+
+Se aplican los mismos bloqueos que en la app. `--override` levanta solo uno: haber registrado o validado dinero en un período abierto. Úsalo ante un pedido formal, después de que la directiva guarde lo que necesita para rendir.
+
+## Después de restaurar un respaldo
+
+Un respaldo anterior trae de vuelta los datos ya eliminados. Cada eliminación deja una línea en los registros de la API (`account.delete user=<id>` o `family.anonymize family=<id>`), fuera de la base. Tras restaurar, busca las posteriores al corte y repítelas con `--user <id> --override` o `--family <id>`. Los registros de Cloud Logging duran 30 días por defecto, más que los 14 respaldos diarios.
+
+## Cuánto tardan en desaparecer las copias
+
+- Base de datos: hasta que rota el último respaldo que las contiene (14 copias diarias, deploy/README.md §3).
+- Comprobantes: se borran al cerrar su período (de inmediato si ya estaba cerrado) y quedan 7 días más, por la eliminación temporal (soft delete) que Cloud Storage activa por defecto en los buckets nuevos.

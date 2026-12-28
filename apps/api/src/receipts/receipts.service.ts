@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertPeriodOpen } from '@colectia/domain';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,6 +42,7 @@ export class ReceiptsService {
   async read(groupId: string, actorId: string, receiptId: string) {
     const receipt = await this.prisma.receipt.findFirst({ where: { id: receiptId, movement: { period: { groupId } } } });
     if (!receipt) throw new NotFoundException('Comprobante no encontrado.');
+    if (receipt.purgedAt) throw new GoneException('El comprobante se eliminó junto con los datos personales de la familia.');
     const data = await this.storage.get(receipt.storageKey);
     await this.prisma.auditLog.create({ data: { groupId, actorId, action: 'receipt.view', entity: 'Receipt', entityId: receipt.id } });
     return { data, mimeType: receipt.mimeType, fileName: receipt.fileName };

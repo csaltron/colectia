@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { Storage } from '@google-cloud/storage';
 
@@ -6,6 +6,8 @@ import { Storage } from '@google-cloud/storage';
 export abstract class ReceiptStorage {
   abstract put(key: string, data: Buffer, mimeType: string): Promise<void>;
   abstract get(key: string): Promise<Buffer>;
+  /** Borra el archivo. No falla si ya no existe. */
+  abstract delete(key: string): Promise<void>;
 }
 
 export class LocalReceiptStorage extends ReceiptStorage {
@@ -25,6 +27,10 @@ export class LocalReceiptStorage extends ReceiptStorage {
 
   get(key: string) {
     return readFile(this.path(key));
+  }
+
+  async delete(key: string) {
+    await rm(this.path(key), { force: true });
   }
 }
 
@@ -49,6 +55,10 @@ export class GcsReceiptStorage extends ReceiptStorage {
   async get(key: string) {
     const [data] = await this.bucket.file(key).download();
     return data;
+  }
+
+  async delete(key: string) {
+    await this.bucket.file(key).delete({ ignoreNotFound: true });
   }
 }
 

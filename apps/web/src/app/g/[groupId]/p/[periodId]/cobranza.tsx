@@ -13,6 +13,7 @@ export interface PaymentReport {
   paidOn: string;
   note: string | null;
   fileName: string;
+  purgedAt: string | null;
   status: PaymentReportStatus;
   rejectReason: string | null;
   createdAt: string;
@@ -168,7 +169,11 @@ export function PaymentReportsCard({
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1">
-              <a href={`${API_URL}/groups/${groupId}/payment-reports/${r.id}/file`} target="_blank" rel="noreferrer" className={buttonGhost}>Comprobante</a>
+              {r.purgedAt ? (
+                <span className="px-2.5 text-label-sm font-normal text-on-surface-variant">Comprobante eliminado</span>
+              ) : (
+                <a href={`${API_URL}/groups/${groupId}/payment-reports/${r.id}/file`} target="_blank" rel="noreferrer" className={buttonGhost}>Comprobante</a>
+              )}
               {canReview && r.status === 'PENDING' ? (
                 <>
                   <button disabled={busy === r.id} onClick={() => approve(r)} className={buttonGhost}>{busy === r.id ? 'Aprobando…' : 'Aprobar'}</button>

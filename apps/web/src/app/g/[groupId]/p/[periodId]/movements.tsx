@@ -17,8 +17,8 @@ export interface Movement {
   activity: { id: string; name: string } | null;
   /** Familia del pago (solo visible para la directiva, o para el apoderado si es la suya). */
   family: { id: string; displayName: string } | null;
-  receipts: { id: string; fileName: string }[];
-  paymentReport: { id: string } | null;
+  receipts: { id: string; fileName: string; purgedAt: string | null }[];
+  paymentReport: { id: string; purgedAt: string | null } | null;
 }
 interface MovementPage {
   items: Movement[];
@@ -255,7 +255,10 @@ function Receipts({
 
   return (
     <div className="flex flex-wrap items-center gap-1">
-      {movement.receipts.map((r, i) => (
+      {movement.receipts.map((r, i) =>
+        r.purgedAt ? (
+          <span key={r.id} className="text-label-sm font-normal text-on-surface-variant" title="Se eliminó junto con los datos personales de la familia">Comprobante eliminado</span>
+        ) : (
         <a
           key={r.id}
           href={`${API_URL}/groups/${groupId}/receipts/${r.id}`}
@@ -266,8 +269,11 @@ function Receipts({
         >
           {movement.receipts.length > 1 ? `Comprobante ${i + 1}` : 'Comprobante'}
         </a>
-      ))}
+        ),
+      )}
+      {movement.paymentReport?.purgedAt && <span className="text-label-sm font-normal text-on-surface-variant" title="Se eliminó junto con los datos personales de quien pagó">Comprobante eliminado</span>}
       {movement.paymentReport &&
+        !movement.paymentReport.purgedAt &&
         (canSeeInformed ? (
           <a
             href={`${API_URL}/groups/${groupId}/payment-reports/${movement.paymentReport.id}/file`}

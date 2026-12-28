@@ -10,6 +10,7 @@ Cerrar el período deja el año en modo lectura: nadie puede registrar ni anular
 - Revisa que todos los movimientos del año estén registrados y con comprobante.
 - Revisa los pagos informados pendientes.
 - Descarga la rendición en PDF o Excel y compártela con la directiva.
+- Si alguien eliminó su cuenta o se eliminaron los datos de una familia, descarga los comprobantes de sus pagos que necesites: se borran al cerrar.
 
 ## Cerrar
 

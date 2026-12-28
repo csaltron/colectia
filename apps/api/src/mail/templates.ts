@@ -74,3 +74,14 @@ export function paymentReviewedEmail(
     html: layout(title, escape(detail), { label: 'Ver mis cuotas', href: input.link }),
   };
 }
+
+/** Constancia de que la cuenta se eliminó. Es el último correo que recibe esa dirección. */
+export function accountDeletedEmail(to: string, link: string): MailMessage {
+  const detail = 'Eliminamos tu nombre y tu correo. Los comprobantes de pago que enviaste se borran cuando se cierra su período; los de períodos ya cerrados se borraron. Los movimientos del curso se conservan sin tus datos.';
+  return {
+    to,
+    subject: 'Tu cuenta de Colectia fue eliminada',
+    text: `${detail}\n\nQué se elimina y qué se conserva: ${link}`,
+    html: layout('Tu cuenta fue eliminada', escape(detail), { label: 'Ver el detalle', href: link }),
+  };
+}

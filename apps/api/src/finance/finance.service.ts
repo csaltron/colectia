@@ -28,6 +28,7 @@ import {
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FileCleanupService } from '../storage/file-cleanup.service.js';
 
 /** El id desempata: sin un orden total, un movimiento podría repetirse o faltar entre páginas. */
 const MOVEMENT_ORDER: Record<MovementSort, Prisma.MovementOrderByWithRelationInput[]> = {
@@ -39,7 +40,10 @@ const MOVEMENT_ORDER: Record<MovementSort, Prisma.MovementOrderByWithRelationInp
 
 @Injectable()
 export class FinanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FileCleanupService,
+  ) {}
 
   async getPeriod(groupId: string, periodId: string) {
     const period = await this.prisma.period.findFirst({ where: { id: periodId, groupId } });
@@ -103,8 +107,8 @@ export class FinanceService {
       include: {
         category: { select: { name: true } },
         activity: { select: { id: true, name: true } },
-        receipts: { select: { id: true, fileName: true } },
-        paymentReport: { select: { id: true } },
+        receipts: { select: { id: true, fileName: true, purgedAt: true } },
+        paymentReport: { select: { id: true, purgedAt: true } },
         contribution: { select: { familyId: true, family: { select: { id: true, displayName: true } } } },
       },
     });
@@ -281,10 +285,11 @@ export class FinanceService {
    * vencimiento y monto que tiene la mayoría de las familias (descarta correcciones puntuales).
    */
   private planInstallments(plan: { amount: number }, contributions: { concept: string; dueDate: Date; expectedAmount: number; voided: boolean }[]) {
-    const mode = <T>(values: T[]) => {
+    // En empate decide `prefer`, no el orden en que la base devuelve las filas.
+    const mode = <T>(values: T[], prefer: (a: T, b: T) => number) => {
       const counts = new Map<T, number>();
       for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      return [...counts.entries()].sort((a, b) => b[1] - a[1] || prefer(a[0], b[0]))[0][0];
     };
     const byConcept = new Map<string, { dueDate: string; amount: number }[]>();
     for (const c of contributions.filter((x) => !x.voided)) {
@@ -295,8 +300,8 @@ export class FinanceService {
     return [...byConcept.entries()]
       .map(([concept, rows]) => ({
         concept,
-        dueDate: mode(rows.map((r) => r.dueDate)),
-        amount: rows.length ? mode(rows.map((r) => r.amount)) : plan.amount,
+        dueDate: mode(rows.map((r) => r.dueDate), (a, b) => b.localeCompare(a)), // la más tardía
+        amount: rows.length ? mode(rows.map((r) => r.amount), (a, b) => Number(b === plan.amount) - Number(a === plan.amount) || a - b) : plan.amount,
       }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }
@@ -617,7 +622,7 @@ export class FinanceService {
    * Un traspaso crea (o suma al) fondo inicial del período siguiente.
    */
   async closePeriod(groupId: string, actorId: string, periodId: string, input: ClosePeriodInput) {
-    return this.prisma.serializable(async (tx) => {
+    const result = await this.prisma.serializable(async (tx) => {
       const period = await tx.period.findFirst({ where: { id: periodId, groupId } });
       if (!period) throw new NotFoundException('Período no encontrado.');
       assertPeriodOpen(period.status === 'CLOSED');
@@ -653,6 +658,9 @@ export class FinanceService {
       });
       return { closure, nextPeriodId };
     });
+    // Recién ahora se borran los comprobantes de cuentas eliminadas y familias retiradas.
+    await this.files.run();
+    return result;
   }
 
   getClosure(periodId: string) {

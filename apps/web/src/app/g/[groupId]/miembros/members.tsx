@@ -12,6 +12,7 @@ interface Family {
   id: string;
   displayName: string;
   active: boolean;
+  anonymizedAt: string | null;
 }
 interface Overview {
   families: Family[];
@@ -150,6 +151,7 @@ function Families({ groupId, periodId, families, onChange }: { groupId: string; 
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<Family | null>(null);
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
@@ -218,14 +220,30 @@ function Families({ groupId, periodId, families, onChange }: { groupId: string; 
           ) : (
             <li key={f.id} className="py-2 flex items-center justify-between gap-gutter-sm">
               <span className={f.active ? 'text-body-md text-on-surface' : 'text-body-md text-on-surface-variant line-through'}>{f.displayName}</span>
-              <span className="flex gap-1 shrink-0">
-                <button onClick={() => setEditing(f.id)} className={buttonGhost}>Editar</button>
-                <button onClick={() => toggle(f)} className={buttonGhost}>{f.active ? 'Desactivar' : 'Reactivar'}</button>
-              </span>
+              {f.anonymizedAt ? (
+                <span className="shrink-0 px-2.5 text-label-sm font-normal text-on-surface-variant">Datos eliminados</span>
+              ) : (
+                <span className="flex flex-wrap justify-end gap-1 shrink-0">
+                  <button onClick={() => setEditing(f.id)} className={buttonGhost}>Editar</button>
+                  <button onClick={() => toggle(f)} className={buttonGhost}>{f.active ? 'Desactivar' : 'Reactivar'}</button>
+                  {!f.active && <button onClick={() => setDeleting(f)} className={`${buttonGhost} text-error!`}>Eliminar datos</button>}
+                </span>
+              )}
             </li>
           ),
         )}
       </ul>
+      {deleting && (
+        <DeleteFamilyDialog
+          groupId={groupId}
+          family={deleting}
+          onClose={() => setDeleting(null)}
+          onDone={() => {
+            setDeleting(null);
+            onChange();
+          }}
+        />
+      )}
     </Card>
   );
 }
@@ -281,6 +299,47 @@ function RenameFamily({ groupId, family, onCancel, onSaved }: { groupId: string;
       </div>
       {error && <Notice tone="error">{error}</Notice>}
     </form>
+  );
+}
+
+/** Solo aparece en familias desactivadas. Es irreversible: se confirma escribiendo el nombre. */
+function DeleteFamilyDialog({ groupId, family, onClose, onDone }: { groupId: string; family: Family; onClose: () => void; onDone: () => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/groups/${groupId}/families/${family.id}/anonymize`, { method: 'POST', body: JSON.stringify({ confirmation: text }) });
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Eliminar datos de la familia" onClose={onClose}>
+      <p className="text-body-md text-on-surface">Úsalo cuando la familia dejó el curso o pide que se eliminen sus datos. No se puede deshacer.</p>
+      <ul className="list-disc pl-5 flex flex-col gap-1 text-body-md text-on-surface-variant">
+        <li>Su nombre pasa a «Familia retirada» con un número, también en la bitácora.</li>
+        <li>Se borran sus notas y los motivos por los que se le eximió de una cuota.</li>
+        <li>Sus comprobantes de pago se conservan hasta que se cierre el período y ahí se borran. Los de períodos ya cerrados se borran ahora.</li>
+        <li>Sus apoderados dejan de ver el curso como apoderados. Sus cuentas no se eliminan.</li>
+        <li>Se conservan los pagos, las cuotas y el saldo.</li>
+      </ul>
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        <Field label={`Escribe «${family.displayName}» para confirmar`}>
+          <input required autoFocus autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} className={inputClass} />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
+          <button disabled={busy || !text.trim()} className={`${buttonPrimary} bg-error!`}>{busy ? 'Eliminando…' : 'Eliminar datos'}</button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

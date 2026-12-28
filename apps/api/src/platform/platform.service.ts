@@ -127,7 +127,7 @@ export class PlatformService implements OnModuleInit {
     });
     const creatorIds = [...new Set(groups.map((g) => g.createdById).filter((id): id is string => !!id))];
     const creators = new Map(
-      (await this.prisma.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, email: true, name: true } })).map((u) => [u.id, u]),
+      (await this.prisma.user.findMany({ where: { id: { in: creatorIds }, deletedAt: null }, select: { id: true, email: true, name: true } })).map((u) => [u.id, u]),
     );
     return groups.map((g) => ({
       id: g.id,

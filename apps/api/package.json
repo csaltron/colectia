@@ -27,6 +27,7 @@
     "prisma:seed": "prisma db seed",
     "postinstall": "prisma generate",
     "prisma:reset": "prisma migrate reset --force",
+    "support:delete-data": "node dist/support/delete-data.js",
     "support:invite-admin": "node dist/support/invite-admin.js"
   },
   "dependencies": {
