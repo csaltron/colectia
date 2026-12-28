@@ -55,7 +55,8 @@ function Accept() {
       <label className="flex items-start gap-gutter-sm text-body-md text-on-surface">
         <input type="checkbox" required checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 accent-primary" />
         <span>
-          Acepto la{' '}
+          Acepto los{' '}
+          <Link href="/terminos" target="_blank" className="text-primary underline">términos de uso</Link> y la{' '}
           <Link href="/privacidad" target="_blank" className="text-primary underline">política de privacidad</Link>{' '}
           y autorizo el tratamiento de mis datos para la gestión financiera del curso.
         </span>

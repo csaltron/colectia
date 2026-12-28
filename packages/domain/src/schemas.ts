@@ -122,8 +122,14 @@ export const inviteMemberSchema = z.object({
 });
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 
-/** Versión vigente de la política de privacidad. Cambiarla obliga a pedir consentimiento de nuevo. */
-export const PRIVACY_POLICY_VERSION = '2026-12-borrador';
+/**
+ * Versión vigente de la política de privacidad (apps/web/content/legal/privacidad.md). Se guarda con
+ * cada consentimiento al aceptar una invitación. Cambiarla no vuelve a pedirlo a quien ya aceptó.
+ */
+export const PRIVACY_POLICY_VERSION = '2026-12-28-borrador';
+
+/** Versión vigente de los términos de uso (apps/web/content/legal/terminos.md). Su aceptación aún no se registra. */
+export const TERMS_VERSION = '2026-12-28-borrador';
 
 export const createGroupSchema = z.object({
   schoolName: z.string().trim().min(2).max(120),
