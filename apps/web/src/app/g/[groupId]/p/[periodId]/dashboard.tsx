@@ -16,7 +16,7 @@ import {
   type SurplusDestination,
 } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
-import { buttonGhost, Card, inputClass, Notice, StatusChip } from '@/components/ui';
+import { buttonGhost, Card, inputClass, Notice, StatusChip, rowMeta, rowTitle } from '@/components/ui';
 import { api } from '@/lib/api';
 import { MovementDialog, PlanDialog, VoidDialog } from './forms';
 import { ContributionDialog, PlansDialog } from './corrections';
@@ -485,7 +485,7 @@ function Contributions({
               )}
               {items.map((x) => (
                 <tr key={x.id} className="border-b border-outline-variant/40 last:border-0">
-                  <td className={`${td} stack-title text-on-surface`}>{x.concept}</td>
+                  <td className={`${td} stack-title text-on-surface`}><span className={rowTitle}>{x.concept}</span></td>
                   <td data-label="Vence" className={`${td} order-1 md:order-none text-on-surface-variant`}>{shortDate(x.dueDate)}</td>
                   <td data-label="Monto" className={`${td} order-1 md:order-none text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
                   <td data-label="Por pagar" className={`${td} order-1 md:order-none text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
@@ -599,15 +599,15 @@ function FamilyRows({
     <>
       <tr className={`border-b border-outline-variant/40 hover:bg-surface-container-low/60 ${open ? 'bg-surface-container-low/60' : ''}`}>
         <td className={`${td} stack-title`}>
-          <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 text-on-surface text-left">
+          <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-start gap-2 text-on-surface text-left">
             <span aria-hidden className={`inline-block text-on-surface-variant transition-transform duration-[120ms] ${open ? 'rotate-90' : ''}`}>›</span>
             <span>
-              {f.name}{' '}
-              <span className="text-label-sm font-normal text-on-surface-variant whitespace-nowrap">({active} cuota{active === 1 ? '' : 's'})</span>
+              <span className={rowTitle}>{f.name}</span>
+              <span className={rowMeta}>{active} cuota{active === 1 ? '' : 's'}</span>
             </span>
           </button>
         </td>
-        <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface-variant`}>{formatClp(f.paid)}</td>
+        <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface`}>{formatClp(f.paid)}</td>
         <td data-label="Deuda vencida" className={`${td} order-1 md:order-none text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(f.overdue)}</td>
         <td data-label="Atrasadas" className={`${td} order-1 md:order-none text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{f.overdueCount}</td>
         <td className={`${td} stack-end`}>
@@ -624,13 +624,13 @@ function FamilyRows({
         f.items.map((x) => (
           <tr key={x.id} className="border-b border-outline-variant/40 stack-nested bg-surface-container-low/30 text-body-md">
             <td className={`${td} stack-title pl-10 text-on-surface`}>
-              {x.concept}
+              <span className="text-label-lg">{x.concept}</span>
               <span className="block text-label-sm font-normal text-on-surface-variant">Vence {shortDate(x.dueDate)} · {formatClp(x.expectedAmount)}</span>
               {(x.voidReason || x.exemptReason) && (
                 <span className="block text-label-sm font-normal text-on-surface-variant">Motivo: {x.voidReason ?? x.exemptReason}</span>
               )}
             </td>
-            <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface-variant`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
+            <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
             <td data-label="Por pagar" className={`${td} order-1 md:order-none text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`} colSpan={2}>
               {x.pending > 0 ? <><span className="hidden md:inline">Por pagar </span>{formatClp(x.pending)}</> : '—'}
             </td>

@@ -43,6 +43,14 @@ export function StatusChip({ status }: { status: ContributionStatus }) {
   );
 }
 
+/**
+ * Jerarquía de una fila (tabla o lista): `rowTitle` para el dato que la identifica (familia, persona, movimiento),
+ * `rowAmount` para su monto y `rowMeta` para lo que acompaña. En móvil el título es más grande que el resto.
+ */
+export const rowTitle = 'text-title-md md:text-label-lg';
+export const rowAmount = 'text-title-md md:text-label-lg tabular-nums whitespace-nowrap';
+export const rowMeta = 'block text-label-sm font-normal text-on-surface-variant';
+
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error'; children: React.ReactNode }) {
   const style = tone === 'error' ? 'bg-error-container text-on-error-container' : 'bg-primary-container/40 text-on-surface border border-primary/30';
   return <div className={`rounded-md p-3 text-body-md ${style}`}>{children}</div>;

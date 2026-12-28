@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityStatusLabel, can, formatClp, Permission, type ActivitiesView, type ActivityStatus, type Role } from '@colectia/domain';
 import { AppShell } from '@/components/app-shell';
 import { groupLinks } from '@/components/nav';
-import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
+import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput, rowTitle } from '@/components/ui';
 import { api } from '@/lib/api';
 import { MovementDialog } from '../forms';
 
@@ -304,7 +304,7 @@ function ActivityTable({ rows, onOpen }: { rows: Activity[]; onOpen: (x: Activit
                 aria-label={`Ver detalle de ${x.name}`}
               >
                 <td className="stack-title px-3 py-2.5 max-w-[16rem]">
-                  <span className="block md:truncate text-on-surface font-medium">{x.name}</span>
+                  <span className={`block md:truncate text-on-surface ${rowTitle}`}>{x.name}</span>
                   <span className="block md:hidden text-label-sm font-normal text-on-surface-variant">{x.date ? shortDate(x.date) : 'Sin fecha'}</span>
                 </td>
                 <td className="px-3 py-2.5 hidden md:table-cell text-on-surface-variant whitespace-nowrap">{x.date ? shortDate(x.date) : 'Sin fecha'}</td>
@@ -407,7 +407,7 @@ function ActivityCard({
                     <span className="text-on-surface-variant tabular-nums mr-2">{shortDate(mv.occurredOn)}</span>
                     {mv.description}
                   </span>
-                  <span className={`tabular-nums whitespace-nowrap ${voided ? 'line-through text-on-surface-variant' : mv.type === 'INCOME' ? 'text-secondary' : 'text-error'}`}>
+                  <span className={`text-label-lg tabular-nums whitespace-nowrap ${voided ? 'line-through text-on-surface-variant' : mv.type === 'INCOME' ? 'text-secondary' : 'text-error'}`}>
                     {mv.type === 'INCOME' ? '+' : '−'}{formatClp(mv.amount)}
                   </span>
                 </li>

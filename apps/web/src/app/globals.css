@@ -120,5 +120,6 @@ body {
   .stack-table td.stack-end { text-align: right; }
   .stack-table td.stack-actions { grid-column: 1 / -1; margin-inline: -10px; }
   .stack-table td[colspan='2'] { grid-column: span 2; }
-  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--text-label-sm); line-height: var(--text-label-sm--line-height); color: var(--color-on-surface-variant); }
+  .stack-table td[data-label] { align-self: end; font-size: 15px; font-weight: 500; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; font-weight: 400; line-height: 18px; color: var(--color-on-surface-variant); }
 }
