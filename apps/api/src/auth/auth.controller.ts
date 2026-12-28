@@ -17,6 +17,10 @@ export function setSessionCookie(res: Response, session: { sessionToken: string;
   });
 }
 
+export function clearSessionCookie(res: Response) {
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', domain: process.env.COOKIE_DOMAIN });
+}
+
 const requestSchema = z.object({
   email: z.email().toLowerCase(),
   /** Solo al registrarse: nombre completo que se guarda en la cuenta nueva. */
@@ -73,6 +77,6 @@ export class AuthController {
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.auth.endSession(readCookie(req, SESSION_COOKIE));
-    res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', domain: process.env.COOKIE_DOMAIN });
+    clearSessionCookie(res);
   }
 }

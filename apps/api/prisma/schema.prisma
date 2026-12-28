@@ -61,6 +61,8 @@ model User {
   /// Preferencias de interfaz (p. ej. vista de actividades). Ver userPreferencesSchema.
   preferences Json         @default("{}")
   createdAt   DateTime     @default(now())
+  /// Cuenta eliminada: la fila queda sin nombre ni correo, solo para no romper la trazabilidad.
+  deletedAt   DateTime?
   memberships Membership[]
   sessions    Session[]
   consents    Consent[]
@@ -166,6 +168,8 @@ model Family {
   group          Group           @relation(fields: [groupId], references: [id])
   displayName    String // p. ej. "Familia Pérez"
   active         Boolean         @default(true)
+  /// Datos eliminados: el nombre pasó a "Familia retirada N". No se renombra ni se reactiva.
+  anonymizedAt   DateTime?
   memberships    Membership[]
   contributions  Contribution[]
   reminders      ReminderLog[]
@@ -297,6 +301,8 @@ model Receipt {
   sizeBytes    Int
   uploadedById String
   createdAt    DateTime @default(now())
+  /// Archivo eliminado al borrar los datos de la familia que pagó. La fila queda como constancia.
+  purgedAt     DateTime?
 }
 
 model Activity {
@@ -389,6 +395,8 @@ model PaymentReport {
   rejectReason   String?
   movementId     String?             @unique
   movement       Movement?           @relation(fields: [movementId], references: [id])
+  /// Archivo, nota y nombre del archivo eliminados por una eliminación de datos personales.
+  purgedAt       DateTime?
 
   @@index([periodId, status])
   @@index([contributionId])
@@ -450,4 +458,11 @@ model PlatformAuditLog {
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// Archivos por borrar del almacenamiento. Se anotan en la misma transacción que elimina los
+/// datos y se quitan al borrarse, así un fallo del almacenamiento se reintenta en vez de perderse.
+model FileDeletion {
+  storageKey String   @id
+  createdAt  DateTime @default(now())
 }

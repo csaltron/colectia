@@ -80,8 +80,8 @@ export class FinanceService {
       include: {
         category: { select: { name: true } },
         activity: { select: { id: true, name: true } },
-        receipts: { select: { id: true, fileName: true } },
-        paymentReport: { select: { id: true } },
+        receipts: { select: { id: true, fileName: true, purgedAt: true } },
+        paymentReport: { select: { id: true, purgedAt: true } },
         contribution: { select: { familyId: true, family: { select: { id: true, displayName: true } } } },
       },
     });

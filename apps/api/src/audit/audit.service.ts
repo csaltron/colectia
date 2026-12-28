@@ -1,10 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { auditActionLabel, auditActionsIn, AUDIT_ACTIONS, describeAuditChange, formatClp, type AuditCategory } from '@colectia/domain';
+import { auditActionLabel, auditActionsIn, AUDIT_ACTIONS, DELETED_PERSON_LABEL, describeAuditChange, formatClp, type AuditCategory } from '@colectia/domain';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { DELETED_ACTOR_ID } from '../privacy/privacy.service.js';
 import { SUPPORT_ACTOR_ID } from '../platform/platform.service.js';
 
 type Json = Record<string, unknown> | null;
 const VIEWS = auditActionsIn('views');
+
+export interface Person {
+  id: string;
+  name: string | null;
+  email: string | null;
+}
+/** Una cuenta eliminada conserva solo su id: se muestra sin nombre ni correo. */
+const person = (u: Person & { deletedAt: Date | null }): Person =>
+  u.deletedAt ? { id: u.id, name: DELETED_PERSON_LABEL, email: null } : { id: u.id, name: u.name, email: u.email };
 
 @Injectable()
 export class AuditService {
@@ -44,18 +54,25 @@ export class AuditService {
   }
 
   private async actors(ids: string[]) {
-    const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true, email: true } });
-    const map = new Map<string, { id: string; name: string | null; email: string | null }>(users.map((u) => [u.id, u]));
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true, email: true, deletedAt: true } });
+    const map = new Map(users.map((u) => [u.id, person(u)]));
     // Acciones de soporte: el curso ve «Colectia», no a la persona que opera la plataforma.
     map.set(SUPPORT_ACTOR_ID, { id: SUPPORT_ACTOR_ID, name: 'Colectia', email: null });
+    map.set(DELETED_ACTOR_ID, { id: DELETED_ACTOR_ID, name: DELETED_PERSON_LABEL, email: null });
     return map;
   }
 
   /** Personas que aparecen en la bitácora del curso, para el filtro "Quién". */
   private async people(groupId: string) {
     const ids = await this.prisma.auditLog.findMany({ where: { groupId }, distinct: ['actorId'], select: { actorId: true } });
-    const users: { id: string; name: string | null; email: string | null }[] = await this.prisma.user.findMany({ where: { id: { in: ids.map((i) => i.actorId) } }, select: { id: true, name: true, email: true }, orderBy: { email: 'asc' } });
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: ids.map((i) => i.actorId) } },
+      select: { id: true, name: true, email: true, deletedAt: true },
+      orderBy: { email: 'asc' },
+    });
+    const users = rows.map(person);
     if (ids.some((i) => i.actorId === SUPPORT_ACTOR_ID)) users.push({ id: SUPPORT_ACTOR_ID, name: 'Colectia', email: null });
+    if (ids.some((i) => i.actorId === DELETED_ACTOR_ID)) users.push({ id: DELETED_ACTOR_ID, name: DELETED_PERSON_LABEL, email: null });
     return users;
   }
 
@@ -72,7 +89,7 @@ export class AuditService {
       this.prisma.receipt.findMany({ where: { id: { in: ids('Receipt') } }, select: { id: true, fileName: true, movement: { select: { description: true } } } }),
       this.prisma.activity.findMany({ where: { id: { in: ids('Activity') } }, select: { id: true, name: true } }),
       this.prisma.family.findMany({ where: { id: { in: ids('Family') } }, select: { id: true, displayName: true } }),
-      this.prisma.membership.findMany({ where: { id: { in: ids('Membership') } }, select: { id: true, user: { select: { name: true, email: true } } } }),
+      this.prisma.membership.findMany({ where: { id: { in: ids('Membership') } }, select: { id: true, user: { select: { name: true, email: true, deletedAt: true } } } }),
       this.prisma.invitation.findMany({ where: { id: { in: ids('Invitation') } }, select: { id: true, email: true } }),
       this.prisma.period.findMany({ where: { id: { in: ids('Period') } }, select: { id: true, year: true } }),
       this.prisma.group.findMany({ where: { id: { in: ids('Group') } }, select: { id: true, name: true } }),
@@ -84,7 +101,7 @@ export class AuditService {
     for (const r of receipts) put('Receipt', r.id, `${r.fileName} · ${r.movement.description}`);
     for (const a of activities) put('Activity', a.id, a.name);
     for (const f of families) put('Family', f.id, f.displayName);
-    for (const m of memberships) put('Membership', m.id, m.user.name ? `${m.user.name} (${m.user.email})` : m.user.email);
+    for (const m of memberships) put('Membership', m.id, m.user.deletedAt ? DELETED_PERSON_LABEL : m.user.name ? `${m.user.name} (${m.user.email})` : m.user.email);
     for (const i of invitations) put('Invitation', i.id, i.email);
     for (const p of periods) put('Period', p.id, `Período ${p.year}`);
     for (const g of groups) put('Group', g.id, g.name);

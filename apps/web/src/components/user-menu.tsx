@@ -35,6 +35,7 @@ export function UserMenu() {
   const [platformAdmin, setPlatformAdmin] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -108,6 +109,10 @@ export function UserMenu() {
               <MenuIcon path="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4M12 17.5h.01" />
               Ayuda
             </Link>
+            <button role="menuitem" type="button" onClick={() => { setOpen(false); setDeleting(true); }} className={itemClass}>
+              <MenuIcon path="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              Eliminar mi cuenta
+            </button>
           </div>
           <div className="border-t border-outline-variant/40" />
           <button role="menuitem" type="button" onClick={logout} className="text-left px-2 py-1.5 rounded-md text-label-lg text-on-surface-variant hover:bg-surface-container-low hover:text-error">
@@ -115,6 +120,7 @@ export function UserMenu() {
           </button>
         </div>
       )}
+      {deleting && <DeleteAccountDialog me={me} onClose={() => setDeleting(false)} />}
       {editing && (
         <NameDialog
           me={me}
@@ -155,6 +161,69 @@ function NameDialog({ me, onClose, onSaved }: { me: Me; onClose: () => void; onS
         <div className="flex justify-end gap-gutter-sm">
           <button type="button" onClick={onClose} className={buttonSecondary}>Cancelar</button>
           <button disabled={busy} className={buttonPrimary}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Irreversible: primero explica qué lo impide, si algo lo impide, y se confirma escribiendo el correo. */
+function DeleteAccountDialog({ me, onClose }: { me: Me; onClose: () => void }) {
+  const [blockers, setBlockers] = useState<{ code: string; message: string }[] | null>(null);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<{ blockers: { code: string; message: string }[] }>('/auth/me/deletion')
+      .then((r) => setBlockers(r.blockers))
+      .catch((e: Error) => setError(e.message));
+  }, []);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api('/auth/me/deletion', { method: 'POST', body: JSON.stringify({ confirmation: text }) });
+      window.location.replace('/login');
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Eliminar mi cuenta" onClose={onClose}>
+      {!blockers && !error && <p className="text-body-md text-on-surface-variant">Cargando…</p>}
+      {blockers && blockers.length > 0 && (
+        <>
+          <p className="text-body-md text-on-surface">Todavía no puedes eliminar tu cuenta:</p>
+          <ul className="list-disc pl-5 flex flex-col gap-1 text-body-md text-on-surface-variant">
+            {blockers.map((b) => (
+              <li key={b.message}>{b.message}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {blockers?.length === 0 && (
+        <>
+          <p className="text-body-md text-on-surface">Se elimina de todos tus cursos y no se puede deshacer.</p>
+          <ul className="list-disc pl-5 flex flex-col gap-1 text-body-md text-on-surface-variant">
+            <li>Se borran tu nombre, tu correo y los comprobantes de pago que enviaste.</li>
+            <li>Los movimientos y montos del curso se conservan. En la bitácora figurarás como «Persona eliminada».</li>
+            <li>El nombre de tu familia lo elimina el administrador del curso: pídeselo si también dejan el curso.</li>
+          </ul>
+        </>
+      )}
+      <Link href="/ayuda/eliminar-datos" onClick={onClose} className="text-body-md text-primary underline">Qué se elimina y qué se conserva</Link>
+      {error && <Notice tone="error">{error}</Notice>}
+      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
+        {blockers?.length === 0 && (
+          <Field label={`Escribe ${me.email} para confirmar`}>
+            <input required autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} className={inputClass} />
+          </Field>
+        )}
+        <div className="flex justify-end gap-gutter-sm">
+          <button type="button" onClick={onClose} className={buttonSecondary}>{blockers?.length ? 'Entendido' : 'Cancelar'}</button>
+          {blockers?.length === 0 && <button disabled={busy || !text.trim()} className={`${buttonPrimary} bg-error!`}>{busy ? 'Eliminando…' : 'Eliminar mi cuenta'}</button>}
         </div>
       </form>
     </Dialog>

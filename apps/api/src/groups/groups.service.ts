@@ -64,6 +64,10 @@ export class GroupsService {
     }
   }
 
+  private assertFamilyNotAnonymized(family: { anonymizedAt: Date | null }) {
+    if (family.anonymizedAt) throw new ConflictException('Los datos de esta familia se eliminaron. Si vuelve al curso, créala de nuevo.');
+  }
+
   async createFamily(groupId: string, userId: string, displayName: string) {
     await this.assertFamilyNameFree(groupId, displayName);
     const family = await this.prisma.family.create({ data: { groupId, displayName } });
@@ -74,6 +78,7 @@ export class GroupsService {
   async renameFamily(groupId: string, userId: string, familyId: string, displayName: string) {
     const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
     if (!family) throw new NotFoundException('Familia no encontrada.');
+    this.assertFamilyNotAnonymized(family);
     if (family.displayName === displayName) return family;
     await this.assertFamilyNameFree(groupId, displayName, familyId);
     const updated = await this.prisma.family.update({ where: { id: familyId }, data: { displayName } });
@@ -143,6 +148,7 @@ export class GroupsService {
   async setFamilyActive(groupId: string, userId: string, familyId: string, active: boolean) {
     const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
     if (!family) throw new NotFoundException('Familia no encontrada.');
+    this.assertFamilyNotAnonymized(family);
     await this.prisma.family.update({ where: { id: familyId }, data: { active } });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: active ? 'family.activate' : 'family.deactivate', entity: 'Family', entityId: familyId } });
   }
@@ -207,6 +213,7 @@ export class GroupsService {
     if (familyId) {
       const family = await this.prisma.family.findFirst({ where: { id: familyId, groupId } });
       if (!family) throw new NotFoundException('Familia no encontrada.');
+      this.assertFamilyNotAnonymized(family);
     }
     if (role === 'GUARDIAN') {
       const conflict = await this.guardianConflict(groupId, email, familyId);

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, GoneException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   assertDateInPeriod,
   assertPaymentAllowed,
@@ -101,6 +101,7 @@ export class PaymentReportsService {
     const report = await this.prisma.paymentReport.findFirst({ where: { id: reportId, period: { groupId } } });
     if (!report) throw new NotFoundException('Pago informado no encontrado.');
     if (familyIds && !familyIds.includes(report.familyId)) throw new ForbiddenException('No tienes acceso a este comprobante.');
+    if (report.purgedAt) throw new GoneException('El comprobante se eliminó junto con los datos personales de quien lo envió.');
     const data = await this.storage.get(report.storageKey);
     await this.prisma.auditLog.create({ data: { groupId, actorId, action: 'payment-report.view', entity: 'PaymentReport', entityId: report.id } });
     return { data, mimeType: report.mimeType, fileName: report.fileName };

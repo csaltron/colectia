@@ -40,6 +40,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; category: AuditCateg
   'invitation.accept': { label: 'Aceptó una invitación', category: 'members' },
   'membership.remove': { label: 'Quitó a un miembro', category: 'members' },
   'membership.role': { label: 'Cambió el rol de un miembro', category: 'members' },
+  'family.anonymize': { label: 'Eliminó los datos de una familia', category: 'members' },
+  'account.delete': { label: 'Eliminó su cuenta', category: 'members' },
   'group.create': { label: 'Creó el curso', category: 'course' },
   'period.create': { label: 'Abrió un período', category: 'course' },
   'period.close': { label: 'Cerró el período', category: 'course' },
