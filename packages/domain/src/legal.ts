@@ -12,7 +12,7 @@ import { z } from 'zod';
  */
 export const LEGAL_DOCUMENTS = {
   privacy: { version: '2026-12-28-borrador-3', stillValid: [] },
-  terms: { version: '2026-12-28-borrador-3', stillValid: [] },
+  terms: { version: '2026-12-28-borrador-4', stillValid: [] },
 } as const satisfies Record<string, { version: string; stillValid: readonly string[] }>;
 
 export type LegalDocument = keyof typeof LEGAL_DOCUMENTS;
