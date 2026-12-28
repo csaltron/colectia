@@ -72,7 +72,7 @@ export function UserMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-full pl-1 pr-3 py-1 border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-[120ms]"
+        className="flex items-center gap-2 rounded-full p-1 sm:pr-3 border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container-low transition-colors duration-[120ms]"
       >
         <span aria-hidden className="h-8 w-8 rounded-full bg-primary text-on-primary flex items-center justify-center text-label-sm">
           {initials(me)}

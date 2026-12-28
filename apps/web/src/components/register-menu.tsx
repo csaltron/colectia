@@ -26,6 +26,7 @@ export function RegisterMenu({ options }: { options: RegisterOption[] }) {
   return (
     <Menu
       label="Registrar"
+      align="responsive"
       buttonClass={buttonPrimary}
       trigger={(open) => (
         <>
