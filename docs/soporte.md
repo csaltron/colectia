@@ -53,4 +53,4 @@ Un respaldo anterior trae de vuelta los datos ya eliminados. Cada eliminación d
 ## Cuánto tardan en desaparecer las copias
 
 - Base de datos: hasta que rota el último respaldo que las contiene (14 copias diarias, deploy/README.md §3).
-- Comprobantes: 7 días más, por la eliminación temporal (soft delete) que Cloud Storage activa por defecto en los buckets nuevos.
+- Comprobantes: se borran al cerrar su período (de inmediato si ya estaba cerrado) y quedan 7 días más, por la eliminación temporal (soft delete) que Cloud Storage activa por defecto en los buckets nuevos.

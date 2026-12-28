@@ -28,6 +28,7 @@ import {
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FileCleanupService } from '../storage/file-cleanup.service.js';
 
 /** El id desempata: sin un orden total, un movimiento podría repetirse o faltar entre páginas. */
 const MOVEMENT_ORDER: Record<MovementSort, Prisma.MovementOrderByWithRelationInput[]> = {
@@ -39,7 +40,10 @@ const MOVEMENT_ORDER: Record<MovementSort, Prisma.MovementOrderByWithRelationInp
 
 @Injectable()
 export class FinanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FileCleanupService,
+  ) {}
 
   async getPeriod(groupId: string, periodId: string) {
     const period = await this.prisma.period.findFirst({ where: { id: periodId, groupId } });
@@ -618,7 +622,7 @@ export class FinanceService {
    * Un traspaso crea (o suma al) fondo inicial del período siguiente.
    */
   async closePeriod(groupId: string, actorId: string, periodId: string, input: ClosePeriodInput) {
-    return this.prisma.serializable(async (tx) => {
+    const result = await this.prisma.serializable(async (tx) => {
       const period = await tx.period.findFirst({ where: { id: periodId, groupId } });
       if (!period) throw new NotFoundException('Período no encontrado.');
       assertPeriodOpen(period.status === 'CLOSED');
@@ -654,6 +658,9 @@ export class FinanceService {
       });
       return { closure, nextPeriodId };
     });
+    // Recién ahora se borran los comprobantes de cuentas eliminadas y familias retiradas.
+    await this.files.run();
+    return result;
   }
 
   getClosure(periodId: string) {

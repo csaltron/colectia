@@ -11,6 +11,7 @@ import { Mailer } from '../src/mail/mailer.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
 import { PrivacyService } from '../src/privacy/privacy.service.js';
+import { FileCleanupService } from '../src/storage/file-cleanup.service.js';
 import { ReceiptStorage } from '../src/storage/storage.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
@@ -59,6 +60,11 @@ describe('Eliminar datos personales (e2e)', () => {
   type Course = Awaited<ReturnType<typeof course>>;
   const approve = (c: Course) => http().post(`/groups/${c.groupId}/payment-reports/${c.reportId}/review`).set('Cookie', c.t).send({ decision: 'APPROVE' }).expect(200);
   const balance = async (c: Course) => (await http().get(`/groups/${c.groupId}/periods/${c.periodId}/summary`).set('Cookie', c.a).expect(200)).body.balance;
+  const close = async (c: Course) => {
+    const amount = await balance(c);
+    await http().post(`/groups/${c.groupId}/periods/${c.periodId}/close`).set('Cookie', c.a)
+      .send({ confirmation: 'Cerrar período 2033', allocations: [{ destination: 'COMMON_FUND', amount }] }).expect((r) => expect(r.status).toBeLessThan(300));
+  };
   /** Todo lo guardado del curso, para buscar restos. */
   const dump = async (c: Course) =>
     JSON.stringify([
@@ -119,15 +125,21 @@ describe('Eliminar datos personales (e2e)', () => {
     expect(rest).not.toContain(c.emails.guardian);
     expect(rest).not.toContain('abuela Rosa');
     expect(rest).not.toContain('Juan Soto');
-    await expect(storage.get(storageKey)).rejects.toThrow();
-    expect(await prisma.fileDeletion.count({ where: { storageKey } })).toBe(0);
-    await http().get(`/groups/${c.groupId}/payment-reports/${c.reportId}/file`).set('Cookie', c.t).expect(410);
     expect(await balance(c)).toBe(5000);
     expect(sent.at(-1)).toMatchObject({ to: c.emails.guardian, subject: 'Tu cuenta de Colectia fue eliminada' });
 
     const audit = (await http().get(`/groups/${c.groupId}/audit`).set('Cookie', c.a).expect(200)).body;
     expect(audit.entries[0]).toMatchObject({ label: 'Eliminó su cuenta', actor: { name: 'Persona eliminada', email: null } });
     expect(JSON.stringify(audit)).not.toContain('colectia.invalid');
+
+    // El comprobante respalda la rendición: sigue disponible, con nombre neutro, hasta el cierre.
+    const file = () => http().get(`/groups/${c.groupId}/payment-reports/${c.reportId}/file`).set('Cookie', c.t);
+    await app.get(FileCleanupService).run();
+    expect((await file().expect(200)).headers['content-disposition']).not.toContain('Juan');
+    await close(c);
+    await file().expect(410);
+    await expect(storage.get(storageKey)).rejects.toThrow();
+    expect(await prisma.fileDeletion.count({ where: { storageKey } })).toBe(0);
 
     // El correo queda libre: volver a entrar crea una cuenta nueva, sin cursos.
     const again = await login(c.emails.guardian);
@@ -185,9 +197,12 @@ describe('Eliminar datos personales (e2e)', () => {
     expect(rest).toContain('Familia Soto Rojas');
     const moved = mv.body.movement?.id ?? mv.body.id;
     expect((await prisma.movement.findUniqueOrThrow({ where: { id: moved } })).description).toBe('Donación Familia retirada 1 y Familia Soto Rojas');
-    await expect(storage.get(receipt.storageKey)).rejects.toThrow();
-    await http().get(`/groups/${c.groupId}/receipts/${receipt.id}`).set('Cookie', c.a).expect(410);
     expect(await balance(c)).toBe(6000);
+    // Los comprobantes esperan al cierre, también uno que tesorería adjunte después de eliminar los datos.
+    await http().get(`/groups/${c.groupId}/receipts/${receipt.id}`).set('Cookie', c.a).expect(200);
+    await http().post(`/groups/${c.groupId}/movements/${payment.id}/receipts`).set('Cookie', c.t).attach('file', PNG, 'otra.png').expect(201);
+    // La boleta de otro movimiento no es de la familia: se conserva.
+    await http().post(`/groups/${c.groupId}/movements/${mv.body.movement?.id ?? mv.body.id}/receipts`).set('Cookie', c.t).attach('file', PNG, 'boleta.png').expect(201);
 
     // El apoderado pierde el acceso, y su cuenta sigue viva y sin vínculo con la familia.
     await http().get(`/groups/${c.groupId}/periods/${c.periodId}/summary`).set('Cookie', c.g).expect(403);
@@ -198,6 +213,15 @@ describe('Eliminar datos personales (e2e)', () => {
 
     await http().post(`/groups/${c.groupId}/families/${c.soto.id}`).set('Cookie', c.a).send({ displayName: 'soto' }).expect(409);
     await http().post(`/groups/${c.groupId}/families/${c.soto.id}/active`).set('Cookie', c.a).send({ active: true }).expect(409);
+
+    await close(c);
+    const receipts = await prisma.receipt.findMany({ where: { movement: { periodId: c.periodId } }, orderBy: { createdAt: 'asc' } });
+    expect(receipts.map((r) => !!r.purgedAt)).toEqual([true, true, false]);
+    await http().get(`/groups/${c.groupId}/receipts/${receipt.id}`).set('Cookie', c.a).expect(410);
+    await expect(storage.get(receipt.storageKey)).rejects.toThrow();
+    await expect(storage.get(receipts[2].storageKey)).resolves.toBeTruthy();
+    const { storageKey } = await prisma.paymentReport.findUniqueOrThrow({ where: { id: c.reportId } });
+    await expect(storage.get(storageKey)).rejects.toThrow();
   });
 
   it('dos administradores a la vez no dejan el curso sin administrador', async () => {
@@ -238,11 +262,14 @@ describe('Eliminar datos personales (e2e)', () => {
     const c = await course();
     await approve(c);
     const { storageKey } = await prisma.paymentReport.findUniqueOrThrow({ where: { id: c.reportId } });
+    // Período ya cerrado: se borra al eliminar la cuenta, sin esperar nada más.
+    await close(c);
     const spy = vi.spyOn(storage, 'delete').mockRejectedValue(new Error('sin red'));
     await http().post('/auth/me/deletion').set('Cookie', c.g).send({ confirmation: c.emails.guardian }).expect(204);
     expect(await prisma.fileDeletion.count({ where: { storageKey } })).toBe(1);
+    await http().get(`/groups/${c.groupId}/payment-reports/${c.reportId}/file`).set('Cookie', c.t).expect(410);
     spy.mockRestore();
-    await app.get(PrivacyService).flushFileDeletions();
+    await app.get(FileCleanupService).run();
     expect(await prisma.fileDeletion.count({ where: { storageKey } })).toBe(0);
     await expect(storage.get(storageKey)).rejects.toThrow();
   });

@@ -207,7 +207,8 @@ function DeleteAccountDialog({ me, onClose }: { me: Me; onClose: () => void }) {
         <>
           <p className="text-body-md text-on-surface">Se elimina de todos tus cursos y no se puede deshacer.</p>
           <ul className="list-disc pl-5 flex flex-col gap-1 text-body-md text-on-surface-variant">
-            <li>Se borran tu nombre, tu correo y los comprobantes de pago que enviaste.</li>
+            <li>Se borran tu nombre y tu correo.</li>
+            <li>Los comprobantes de pago que enviaste se conservan hasta que se cierre su período, porque respaldan la rendición. Ahí se borran.</li>
             <li>Los movimientos y montos del curso se conservan. En la bitácora figurarás como «Persona eliminada».</li>
             <li>El nombre de tu familia lo elimina el administrador del curso: pídeselo si también dejan el curso.</li>
           </ul>

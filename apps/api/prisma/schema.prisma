@@ -301,7 +301,7 @@ model Receipt {
   sizeBytes    Int
   uploadedById String
   createdAt    DateTime @default(now())
-  /// Archivo eliminado al borrar los datos de la familia que pagó. La fila queda como constancia.
+  /// Archivo eliminado por retirarse la familia que pagó, una vez cerrado el período. La fila queda como constancia.
   purgedAt     DateTime?
 }
 
@@ -395,7 +395,7 @@ model PaymentReport {
   rejectReason   String?
   movementId     String?             @unique
   movement       Movement?           @relation(fields: [movementId], references: [id])
-  /// Archivo, nota y nombre del archivo eliminados por una eliminación de datos personales.
+  /// Archivo eliminado por una eliminación de datos personales, una vez cerrado el período.
   purgedAt       DateTime?
 
   @@index([periodId, status])

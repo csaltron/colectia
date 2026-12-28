@@ -486,7 +486,7 @@ export function CloseDialog({
         </Field>
         <div className="rounded-md border border-error/40 bg-error-container/30 p-3 flex flex-col gap-gutter-sm">
           <p className="text-body-md text-on-surface">
-            Esta acción no se puede deshacer. El período quedará en modo lectura: se podrá consultar y descargar su rendición, pero no registrar, anular ni corregir nada.
+            Esta acción no se puede deshacer. El período quedará en modo lectura: se podrá consultar y descargar su rendición, pero no registrar, anular ni corregir nada. Si alguien eliminó su cuenta o se eliminaron los datos de una familia, los comprobantes de sus pagos se borran al cerrar.
           </p>
           <Field label={`Para confirmar, escribe «${phrase}»`}>
             <input

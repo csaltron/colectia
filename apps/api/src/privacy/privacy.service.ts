@@ -3,7 +3,6 @@ import {
   accountDeletionBlocker,
   assertDeletionConfirmation,
   DELETED_EMAIL_LABEL,
-  DELETED_FILE_LABEL,
   DELETED_TEXT_LABEL,
   isOverridable,
   MONEY_AUDIT_ACTIONS,
@@ -18,7 +17,7 @@ import { Mailer } from '../mail/mailer.js';
 import { accountDeletedEmail } from '../mail/templates.js';
 import { platformAdmins } from '../platform/platform.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { ReceiptStorage } from '../storage/storage.js';
+import { FileCleanupService } from '../storage/file-cleanup.service.js';
 
 /** Actor de lo que hizo un apoderado por una familia cuyos datos se eliminaron. No es un usuario. */
 export const DELETED_ACTOR_ID = 'eliminado';
@@ -26,13 +25,17 @@ export const DELETED_ACTOR_ID = 'eliminado';
 /** Inicio fijo de la descripción de un pago informado; lo que sigue es la nota del apoderado. */
 const REPORT_DESCRIPTION = 'Pago informado por apoderado';
 
+/** Reemplaza el nombre original del archivo, que suele traer el de la persona. */
+const NEUTRAL_FILE_NAME = 'Comprobante';
+
 type Tx = Prisma.TransactionClient;
 type LogRule = { text: (s: string) => string; clear?: Record<string, string> };
 type AuditRow = { id: string; entity: string; entityId: string; before: Prisma.JsonValue; after: Prisma.JsonValue };
 
 /**
  * Eliminación de datos personales. Nunca toca montos, fechas, cuotas ni el estado de los
- * movimientos: reemplaza lo que identifica a una persona o familia y borra sus comprobantes.
+ * movimientos: reemplaza lo que identifica a una persona o familia. Sus comprobantes los borra
+ * FileCleanupService: de inmediato en períodos cerrados y, en los abiertos, al cerrarlos.
  * Es la única excepción a que la bitácora sea de solo inserción: cambia el dato personal
  * dentro de la entrada, nunca la entrada, su fecha ni su acción.
  */
@@ -42,7 +45,7 @@ export class PrivacyService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: ReceiptStorage,
+    private readonly files: FileCleanupService,
     private readonly mailer: Mailer,
   ) {}
 
@@ -88,7 +91,7 @@ export class PrivacyService {
 
       const now = new Date();
       const memberships = await tx.membership.findMany({ where: { userId }, select: { groupId: true }, distinct: ['groupId'] });
-      await this.purgeReports(tx, { createdById: userId }, now);
+      await this.scrubReports(tx, { createdById: userId });
 
       const isEmail = { equals: user.email, mode: 'insensitive' as const };
       await tx.invitation.updateMany({ where: { email: isEmail, acceptedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
@@ -121,6 +124,7 @@ export class PrivacyService {
       }
 
       await tx.user.update({ where: { id: userId }, data: { email: `eliminada+${userId}@colectia.invalid`, name: null, preferences: {}, deletedAt: now } });
+      await this.files.markDue(tx);
       for (const m of memberships) {
         await tx.auditLog.create({ data: { groupId: m.groupId, actorId: userId, action: 'account.delete', entity: 'User', entityId: userId } });
       }
@@ -132,7 +136,7 @@ export class PrivacyService {
 
     // Con este registro se repite la eliminación si algún día se restaura un respaldo anterior (docs/soporte.md).
     this.logger.log(`account.delete user=${userId}`);
-    await this.flushFileDeletions();
+    await this.files.run();
     const link = `${process.env.WEB_URL ?? 'http://localhost:3001'}/ayuda/eliminar-datos`;
     await this.mailer.send(accountDeletedEmail(email, link)).catch((e: Error) => this.logger.error(`Constancia de eliminación no enviada: ${e.message}`));
   }
@@ -177,12 +181,12 @@ export class PrivacyService {
       const text = nameReplacer(names, newName, others);
 
       // Comprobantes de sus pagos: los que informó el apoderado y los que adjuntó tesorería.
+      // El nombre del archivo se reemplaza ya; el archivo espera al cierre del período.
       const reportIds = contributions.flatMap((c) => c.paymentReports.map((r) => r.id));
       const paymentIds = contributions.flatMap((c) => c.payments.map((p) => p.id));
-      await this.purgeReports(tx, { familyId }, now);
-      const receipts = await tx.receipt.findMany({ where: { movementId: { in: paymentIds }, purgedAt: null }, select: { id: true, storageKey: true } });
-      await this.queueFiles(tx, receipts);
-      await tx.receipt.updateMany({ where: { id: { in: receipts.map((r) => r.id) } }, data: { fileName: DELETED_FILE_LABEL, purgedAt: now } });
+      await this.scrubReports(tx, { familyId });
+      const receipts = await tx.receipt.findMany({ where: { movementId: { in: paymentIds }, purgedAt: null }, select: { id: true } });
+      await tx.receipt.updateMany({ where: { id: { in: receipts.map((r) => r.id) } }, data: { fileName: NEUTRAL_FILE_NAME } });
 
       // Apoderados e invitaciones: se corta el vínculo entre la persona y la familia.
       const members = await tx.membership.findMany({ where: { familyId }, select: { id: true, userId: true } });
@@ -227,17 +231,18 @@ export class PrivacyService {
         if (l.entity === 'Family' && l.entityId === familyId) return { text, clear: { displayName: newName } };
         if (contributionIds.has(l.entityId)) return { text, clear: { exemptReason: DELETED_TEXT_LABEL, voidReason: DELETED_TEXT_LABEL, reason: DELETED_TEXT_LABEL } };
         if (linked.has(l.entityId)) return { text, clear: { email: DELETED_EMAIL_LABEL, familyId: DELETED_TEXT_LABEL } };
-        if (receiptIds.has(l.entityId)) return { text, clear: { fileName: DELETED_FILE_LABEL } };
+        if (receiptIds.has(l.entityId)) return { text, clear: { fileName: NEUTRAL_FILE_NAME } };
         return { text };
       });
 
       await tx.family.update({ where: { id: familyId }, data: { displayName: newName, anonymizedAt: now } });
+      await this.files.markDue(tx);
       await tx.auditLog.create({ data: { groupId, actorId, action: 'family.anonymize', entity: 'Family', entityId: familyId } });
       return newName;
     });
 
     this.logger.log(`family.anonymize family=${familyId}`);
-    await this.flushFileDeletions();
+    await this.files.run();
     return { id: familyId, displayName };
   }
 
@@ -259,30 +264,13 @@ export class PrivacyService {
     for (const id of [...new Set(groupIds)].sort()) await tx.$executeRaw`UPDATE "Group" SET "name" = "name" WHERE "id" = ${id}`;
   }
 
-  /** Borra los archivos anotados. Si el almacenamiento falla, quedan anotados para la próxima vez. */
-  async flushFileDeletions(): Promise<void> {
-    for (const { storageKey } of await this.prisma.fileDeletion.findMany({ orderBy: { createdAt: 'asc' }, take: 500 })) {
-      try {
-        await this.storage.delete(storageKey);
-        await this.prisma.fileDeletion.deleteMany({ where: { storageKey } });
-      } catch (e) {
-        this.logger.error(`No se pudo borrar un comprobante, se reintentará: ${(e as Error).message}`);
-      }
-    }
-  }
-
-  private async queueFiles(tx: Tx, files: { storageKey: string }[]) {
-    await tx.fileDeletion.createMany({ data: files.map((f) => ({ storageKey: f.storageKey })), skipDuplicates: true });
-  }
-
-  /** Pagos informados: se va el archivo, la nota y el motivo de rechazo; quedan monto, fecha y estado. */
-  private async purgeReports(tx: Tx, where: Prisma.PaymentReportWhereInput, now: Date) {
-    const reports = await tx.paymentReport.findMany({ where: { ...where, purgedAt: null }, select: { id: true, storageKey: true, movementId: true } });
+  /** Pagos informados: se van la nota, el nombre del archivo y el motivo de rechazo; quedan monto, fecha y estado. */
+  private async scrubReports(tx: Tx, where: Prisma.PaymentReportWhereInput) {
+    const reports = await tx.paymentReport.findMany({ where: { ...where, purgedAt: null }, select: { id: true, movementId: true } });
     if (reports.length === 0) return;
     const ids = reports.map((r) => r.id);
     const movementIds = reports.flatMap((r) => (r.movementId ? [r.movementId] : []));
-    await this.queueFiles(tx, reports);
-    await tx.paymentReport.updateMany({ where: { id: { in: ids } }, data: { note: null, fileName: DELETED_FILE_LABEL, purgedAt: now } });
+    await tx.paymentReport.updateMany({ where: { id: { in: ids } }, data: { note: null, fileName: NEUTRAL_FILE_NAME } });
     await tx.paymentReport.updateMany({ where: { id: { in: ids }, rejectReason: { not: null } }, data: { rejectReason: DELETED_TEXT_LABEL } });
     // Al aprobar, la nota del apoderado se copió a la descripción del movimiento.
     await tx.movement.updateMany({ where: { id: { in: movementIds }, description: { startsWith: `${REPORT_DESCRIPTION}: ` } }, data: { description: REPORT_DESCRIPTION } });

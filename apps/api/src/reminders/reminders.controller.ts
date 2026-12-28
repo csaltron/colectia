@@ -5,7 +5,7 @@ import { AccessService } from '../access/access.service.js';
 import { CurrentUser, SessionGuard, type AuthUser } from '../auth/session.guard.js';
 import { Limit } from '../common/rate-limit.guard.js';
 import { parseBody } from '../common/zod.js';
-import { PrivacyService } from '../privacy/privacy.service.js';
+import { FileCleanupService } from '../storage/file-cleanup.service.js';
 import { RemindersService } from './reminders.service.js';
 
 @Controller()
@@ -13,7 +13,7 @@ export class RemindersController {
   constructor(
     private readonly reminders: RemindersService,
     private readonly access: AccessService,
-    private readonly privacy: PrivacyService,
+    private readonly files: FileCleanupService,
   ) {}
 
   @Get('groups/:groupId/reminders')
@@ -54,7 +54,7 @@ export class RemindersController {
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) throw new ForbiddenException();
     // Reintenta archivos de comprobantes que no se pudieron borrar al eliminar datos personales.
-    await this.privacy.flushFileDeletions();
+    await this.files.run();
     return this.reminders.runAll();
   }
 }

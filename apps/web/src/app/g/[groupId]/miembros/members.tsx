@@ -324,7 +324,8 @@ function DeleteFamilyDialog({ groupId, family, onClose, onDone }: { groupId: str
       <p className="text-body-md text-on-surface">Úsalo cuando la familia dejó el curso o pide que se eliminen sus datos. No se puede deshacer.</p>
       <ul className="list-disc pl-5 flex flex-col gap-1 text-body-md text-on-surface-variant">
         <li>Su nombre pasa a «Familia retirada» con un número, también en la bitácora.</li>
-        <li>Se borran sus comprobantes de pago, sus notas y los motivos por los que se le eximió de una cuota. Descarga antes los comprobantes que necesite la rendición.</li>
+        <li>Se borran sus notas y los motivos por los que se le eximió de una cuota.</li>
+        <li>Sus comprobantes de pago se conservan hasta que se cierre el período y ahí se borran. Los de períodos ya cerrados se borran ahora.</li>
         <li>Sus apoderados dejan de ver el curso como apoderados. Sus cuentas no se eliminan.</li>
         <li>Se conservan los pagos, las cuotas y el saldo.</li>
       </ul>
