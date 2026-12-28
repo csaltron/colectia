@@ -96,8 +96,10 @@ body {
 
 /* Safari en iPhone da a los campos de fecha un ancho y alto propios que ignoran la columna: se salen de la tarjeta. */
 @supports (-webkit-touch-callout: none) {
+  /* Con menos de 16px, Safari acerca la pantalla al tocar el campo. */
+  input, select, textarea { font-size: 16px; }
   input[type='date'] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
-  input[type='date']::-webkit-date-and-time-value { margin: 0; min-height: var(--text-body-md--line-height); text-align: left; }
+  input[type='date']::-webkit-date-and-time-value { margin: 0; min-height: 20px; text-align: left; }
 }
 
 /*
