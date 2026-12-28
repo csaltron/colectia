@@ -59,7 +59,7 @@ Estos proveedores tratan datos por encargo de Colectia:
 
 - Google Cloud aloja la aplicación, la base de datos y los comprobantes. La base de datos y los comprobantes se guardan en Santiago de Chile. Los registros técnicos pueden quedar en otras ubicaciones de Google.
 - Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días.
-- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, fuera de Chile.
+- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, y ambos pueden tratarlo fuera de Chile.
 
 Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
 
