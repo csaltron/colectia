@@ -18,13 +18,14 @@ La directiva de cada curso decide qué información registra en Colectia, a qui�
 - Comprobantes de ingresos y gastos que sube tesorería.
 - Bitácora del curso: quién hizo cada cambio, cuándo, y quién abrió cada comprobante.
 - Recordatorios de cuotas enviados: fecha, familia y monto pendiente.
+- Si pagas Colectia a nombre de un curso: tu nombre, tu correo, los datos que muestra la transferencia, como tu RUT y tu banco, y los que exija el documento tributario.
 - Datos técnicos: dirección IP, para limitar intentos abusivos, y registros de funcionamiento del servicio.
 
 Un comprobante de transferencia puede mostrar datos que no pedimos, como tu RUT, tu banco o tu número de cuenta. Puedes taparlos antes de subirlo, siempre que se lean la fecha, el monto y el destinatario.
 
 ## 3. Qué datos no pedimos
 
-No pedimos RUT, claves bancarias, datos de tarjetas ni datos de los estudiantes. Pedimos a cada curso que no escriba nombres de estudiantes, información de salud ni detalles de la situación económica de una familia en descripciones, notas o motivos.
+Para usar Colectia no pedimos RUT, claves bancarias, datos de tarjetas ni datos de los estudiantes. Pedimos a cada curso que no escriba nombres de estudiantes, información de salud ni detalles de la situación económica de una familia en descripciones, notas o motivos.
 
 ## 4. De dónde vienen los datos
 
@@ -35,6 +36,7 @@ Algunos datos los entregas tú, como tu nombre y tus comprobantes. Otros los ing
 - Darte acceso y mostrarte la información que corresponde a tu rol.
 - Llevar cuotas, pagos, gastos, actividades y rendiciones del curso.
 - Enviarte correos del servicio: enlaces de ingreso, invitaciones, recordatorios de cuotas y el resultado de los pagos que informas.
+- Cobrar el pago anual de Colectia a quien lo contrata, avisarle su vencimiento y emitir el documento tributario.
 - Dejar registro de los cambios, para que las cuentas se puedan revisar.
 - Proteger el servicio y resolver fallas.
 
@@ -51,7 +53,7 @@ Tratamos tus datos con tu autorización, que das al aceptar esta política la pr
 
 Quien descarga una rendición en PDF o Excel queda a cargo de esa copia.
 
-También podemos entregar datos cuando una ley o un tribunal lo ordene.
+También podemos entregar datos cuando una ley o un tribunal lo ordene. Los datos de un pago a Colectia pasan por el banco, y los del documento tributario se informan al Servicio de Impuestos Internos.
 
 ## 7. Proveedores y lugar donde se guardan
 
@@ -65,7 +67,9 @@ Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre
 
 ## 8. Cuánto tiempo los guardamos
 
-Guardamos los datos mientras tu cuenta y el curso existan. Hoy no hay un plazo que los borre automáticamente al terminar el año, porque las rendiciones anteriores siguen disponibles para el curso.
+Guardamos los datos mientras tu cuenta y el curso existan. Hoy no hay un plazo que los borre automáticamente al terminar el año, porque las rendiciones anteriores siguen disponibles para el curso. Tampoco los borramos si el curso deja de pagar Colectia: queda en modo de solo lectura, y puedes eliminar tu cuenta igual.
+
+Los registros de un pago a Colectia y su documento tributario se guardan por el plazo que exige la ley tributaria, aunque elimines tu cuenta. [PENDIENTE: confirmar el plazo con el contador]
 
 Las sesiones vencen a los 30 días, los enlaces de ingreso a los 15 minutos y las invitaciones a los 14 días. Después dejan de servir, pero su registro se conserva hasta que se eliminan los datos asociados.
 

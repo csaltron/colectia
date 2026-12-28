@@ -8,7 +8,7 @@ Colectia es un servicio de [PENDIENTE: razón social, RUT, domicilio y represent
 
 Es una herramienta web para que un curso lleve sus cuotas, ingresos, gastos, actividades y rendiciones, y los comparta con sus apoderados.
 
-Colectia no recibe, guarda ni transfiere dinero. Los pagos se hacen por fuera, directamente entre las familias y quien el curso designe. Tampoco es un banco ni un medio de pago, y no presta asesoría contable, tributaria o legal.
+Colectia no recibe, guarda ni transfiere el dinero del curso. Las cuotas y los aportes se pagan por fuera, directamente entre las familias y quien el curso designe. Lo único que se paga a Colectia es el uso del servicio, según la sección 8. Colectia tampoco es un banco ni un medio de pago, y no presta asesoría contable, tributaria o legal.
 
 Colectia no representa al colegio ni al centro de padres, y no depende de ellos.
 
@@ -60,9 +60,21 @@ Las diferencias sobre cuotas, gastos o devoluciones se resuelven dentro del curs
 
 Los registros y comprobantes siguen siendo del curso y de quienes los subieron. Nos autorizas a guardarlos, respaldarlos y mostrarlos solo para prestar el servicio. La marca, el diseño y el código de Colectia pertenecen a su titular.
 
-## 8. Precio
+## 8. Precio y pago
 
-Hoy Colectia es gratis. Si más adelante tiene un costo, avisaremos por correo con al menos 30 días de anticipación. Nadie pasará a un plan pagado sin aceptarlo, y el curso podrá descargar sus rendiciones antes de decidir.
+Los cursos fundadores usan Colectia gratis de forma permanente. Les confirmamos por escrito que lo son.
+
+Los demás cursos tienen 60 días de prueba gratis desde que se crean. Para seguir registrando después, el curso contrata un pago anual:
+
+- El precio es por curso, no por persona. El total, con impuestos, se informa antes de crear el curso y otra vez antes de pagar. [PENDIENTE: precio]
+- La prueba no pide datos de pago ni se convierte sola en un cobro. Tampoco hay renovación automática.
+- Quien contrata a nombre del curso acepta el precio y hace el pago a Colectia por transferencia. Las demás personas del curso no le deben nada a Colectia. [PENDIENTE: definir con el abogado quién contrata por el curso]
+- Al contratar, enviamos por correo una copia de lo contratado y el documento tributario que corresponda.
+- El pago cubre un año. Al menos 30 días antes de que termine, avisamos por correo la fecha y el precio del año siguiente. Un cambio de precio no afecta un año ya pagado.
+
+Quien contrató puede arrepentirse dentro de 10 días, sin dar motivos, escribiendo a contacto@colectia.cl. Devolvemos todo lo pagado lo antes posible y en menos de 45 días.
+
+Si el curso no paga al terminar la prueba o el año, queda en modo de solo lectura. Sus miembros pueden seguir viendo la información y descargando las rendiciones, pero no registrar movimientos nuevos. No borramos sus datos por no pagar. Tampoco exigimos el pago para cerrar el período abierto, eliminar una cuenta o eliminar los datos de una familia. Al pagar, el curso vuelve a funcionar completo. [PENDIENTE: el modo de solo lectura aún no existe en la aplicación]
 
 ## 9. Disponibilidad
 
@@ -78,7 +90,7 @@ Puedes dejar de usar Colectia cuando quieras y eliminar tu cuenta como explica l
 
 Podemos suspender una cuenta o un curso si hay un incumplimiento grave de estos términos, un riesgo de seguridad o una orden legal. Avisaremos el motivo por correo y daremos la oportunidad de responder, salvo que avisar aumente el riesgo o la ley lo impida.
 
-Si Colectia deja de funcionar, avisaremos con al menos 60 días de anticipación para que cada curso descargue su información.
+Si Colectia deja de funcionar, avisaremos con al menos 60 días de anticipación para que cada curso descargue su información, y devolveremos la parte del pago anual que no se alcanzó a usar.
 
 ## 12. Cambios a estos términos
 

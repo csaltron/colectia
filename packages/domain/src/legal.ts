@@ -11,8 +11,8 @@ import { z } from 'zod';
  *    ortografía), agrega la versión anterior a `stillValid` y a esas personas no se les pedirá.
  */
 export const LEGAL_DOCUMENTS = {
-  privacy: { version: '2026-12-28-borrador-2', stillValid: [] },
-  terms: { version: '2026-12-28-borrador-2', stillValid: [] },
+  privacy: { version: '2026-12-28-borrador-3', stillValid: [] },
+  terms: { version: '2026-12-28-borrador-3', stillValid: [] },
 } as const satisfies Record<string, { version: string; stillValid: readonly string[] }>;
 
 export type LegalDocument = keyof typeof LEGAL_DOCUMENTS;
