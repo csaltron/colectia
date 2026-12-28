@@ -24,7 +24,10 @@ export function AuthFooter({ bordered = false }: { bordered?: boolean }) {
       className={`w-full max-w-7xl mx-auto px-gutter-lg py-gutter-md flex flex-wrap items-center justify-center sm:justify-between gap-gutter-md ${bordered ? 'border-t border-outline-variant' : ''}`}
     >
       <span className="text-label-sm text-on-surface-variant">Colectia © 2026 · Transparencia para comunidades educativas</span>
-      <Link href="/privacidad" className="text-label-sm text-on-surface-variant hover:text-primary">Política de privacidad</Link>
+      <nav aria-label="Documentos legales" className="flex flex-wrap gap-gutter-md">
+        <Link href="/privacidad" className="text-label-sm text-on-surface-variant hover:text-primary">Política de privacidad</Link>
+        <Link href="/terminos" className="text-label-sm text-on-surface-variant hover:text-primary">Términos de uso</Link>
+      </nav>
     </footer>
   );
 }
@@ -32,7 +35,8 @@ export function AuthFooter({ bordered = false }: { bordered?: boolean }) {
 export function LegalNote({ action }: { action: string }) {
   return (
     <p className="text-label-sm font-normal text-on-surface-variant text-pretty">
-      Al {action} aceptas el tratamiento de tus datos según la{' '}
+      Al {action} aceptas los{' '}
+      <Link href="/terminos" className="text-primary hover:underline">Términos de uso</Link> y el tratamiento de tus datos según la{' '}
       <Link href="/privacidad" className="text-primary hover:underline">Política de privacidad</Link> de Colectia.
     </p>
   );
