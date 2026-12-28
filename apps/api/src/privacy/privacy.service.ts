@@ -78,7 +78,9 @@ export class PrivacyService {
    * bitácora y los movimientos apuntan a ese id. El correo queda libre para registrarse de nuevo.
    */
   async deleteAccount(userId: string, support?: { by: string; reason: string; override: boolean }): Promise<void> {
-    const email = await this.prisma.serializable(async (tx) => {
+    const email = await this.locked(async (tx) => {
+      const adminOf = await tx.membership.findMany({ where: { userId, role: 'ADMIN', status: 'ACTIVE' }, select: { groupId: true } });
+      await this.lockGroups(tx, adminOf.map((m) => m.groupId));
       const user = await tx.user.findFirst({ where: { id: userId, deletedAt: null } });
       if (!user) throw new NotFoundException('Cuenta no encontrada o ya eliminada.');
       const blockers = (await this.accountBlockers(user, tx)).filter((b) => !(support?.override && isOverridable(b)));
@@ -140,7 +142,8 @@ export class PrivacyService {
    * deuda en períodos abiertos, para que nadie borre una deuda junto con el nombre.
    */
   async anonymizeFamily(groupId: string, actorId: string, familyId: string, confirmation: string | null) {
-    const displayName = await this.prisma.serializable(async (tx) => {
+    const displayName = await this.locked(async (tx) => {
+      await this.lockGroups(tx, [groupId]);
       const family = await tx.family.findFirst({ where: { id: familyId, groupId } });
       if (!family) throw new NotFoundException('Familia no encontrada.');
       if (family.anonymizedAt) throw new ConflictException('Los datos de esta familia ya se eliminaron.');
@@ -236,6 +239,24 @@ export class PrivacyService {
     this.logger.log(`family.anonymize family=${familyId}`);
     await this.flushFileDeletions();
     return { id: familyId, displayName };
+  }
+
+  /**
+   * Transacción normal, no serializable: recorre la bitácora completa, y con ese aislamiento
+   * chocaría con cualquier pago registrado al mismo tiempo. Lo que no puede cruzarse (último
+   * administrador, número de familia retirada) se protege con lockGroups.
+   */
+  private locked<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.prisma.$transaction(fn, { maxWait: 10_000, timeout: 60_000 });
+  }
+
+  /**
+   * Bloquea los cursos hasta el fin de la transacción. Es un UPDATE sin cambios y no un FOR UPDATE
+   * para que quitar un miembro o cambiar un rol a la vez (GroupsService, serializable) falle y se
+   * reintente con los datos nuevos, en vez de contar un administrador que ya no está.
+   */
+  private async lockGroups(tx: Tx, groupIds: string[]) {
+    for (const id of [...new Set(groupIds)].sort()) await tx.$executeRaw`UPDATE "Group" SET "name" = "name" WHERE "id" = ${id}`;
   }
 
   /** Borra los archivos anotados. Si el almacenamiento falla, quedan anotados para la próxima vez. */

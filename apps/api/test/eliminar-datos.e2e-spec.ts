@@ -200,6 +200,40 @@ describe('Eliminar datos personales (e2e)', () => {
     await http().post(`/groups/${c.groupId}/families/${c.soto.id}/active`).set('Cookie', c.a).send({ active: true }).expect(409);
   });
 
+  it('dos administradores a la vez no dejan el curso sin administrador', async () => {
+    for (let i = 0; i < 4; i++) {
+      const c = await course();
+      await approve(c);
+      await prisma.period.update({ where: { id: c.periodId }, data: { status: 'CLOSED' } });
+      const m = await prisma.membership.findFirstOrThrow({ where: { groupId: c.groupId, role: 'TREASURER' } });
+      await http().post(`/groups/${c.groupId}/memberships/${m.id}/role`).set('Cookie', c.a).send({ role: 'ADMIN' }).expect(200);
+      const del = (cookie: string, email: string) => http().post('/auth/me/deletion').set('Cookie', cookie).send({ confirmation: email });
+      // Pares: ambos eliminan su cuenta; o uno elimina la suya mientras el otro se quita el rol.
+      const other = i % 2 === 0 ? del(c.t, c.emails.treasurer) : http().post(`/groups/${c.groupId}/memberships/${m.id}/remove`).set('Cookie', c.t);
+      const statuses = (await Promise.all([del(c.a, c.emails.admin), other])).map((r) => r.status).sort();
+      expect(statuses).toEqual([204, 409]);
+      expect(await prisma.membership.count({ where: { groupId: c.groupId, role: 'ADMIN', status: 'ACTIVE' } })).toBe(1);
+    }
+  });
+
+  it('elimina aunque se registren movimientos al mismo tiempo', async () => {
+    const c = await course();
+    await approve(c);
+    const category = await prisma.category.findFirstOrThrow({ where: { groupId: c.groupId, type: 'INCOME' } });
+    const add = () =>
+      http().post(`/groups/${c.groupId}/movements`).set('Cookie', c.t).send({ periodId: c.periodId, type: 'INCOME', amount: 100, occurredOn: '2033-04-02', categoryId: category.id, description: 'Rifa del curso' });
+    let done = false;
+    const load = (async () => {
+      const out: number[] = [];
+      while (!done) out.push((await add()).status);
+      return out;
+    })();
+    const res = await http().post('/auth/me/deletion').set('Cookie', c.g).send({ confirmation: c.emails.guardian });
+    done = true;
+    expect(res.status).toBe(204);
+    expect((await load).every((s) => s === 201)).toBe(true);
+  });
+
   it('si el almacenamiento falla, el archivo queda anotado y se borra al reintentar', async () => {
     const c = await course();
     await approve(c);

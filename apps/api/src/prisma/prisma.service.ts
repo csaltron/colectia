@@ -7,7 +7,8 @@ import { Prisma, PrismaClient } from '../generated/prisma/client.js';
  * consulta, pero si Postgres lo detecta en el COMMIT deja pasar el error del adaptador sin convertir.
  */
 export function isSerializationFailure(e: unknown): boolean {
-  if (e instanceof Prisma.PrismaClientKnownRequestError) return e.code === 'P2034';
+  // Una consulta cruda ($queryRaw) lo reporta como P2010, con el código de Postgres en el mensaje.
+  if (e instanceof Prisma.PrismaClientKnownRequestError) return e.code === 'P2034' || (e.code === 'P2010' && e.message.includes('Code: `40001`'));
   if (!(e instanceof Error) || e.name !== 'DriverAdapterError') return false;
   return (e.cause as { kind?: string } | undefined)?.kind === 'TransactionWriteConflict';
 }

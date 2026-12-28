@@ -281,10 +281,11 @@ export class FinanceService {
    * vencimiento y monto que tiene la mayoría de las familias (descarta correcciones puntuales).
    */
   private planInstallments(plan: { amount: number }, contributions: { concept: string; dueDate: Date; expectedAmount: number; voided: boolean }[]) {
-    const mode = <T>(values: T[]) => {
+    // En empate decide `prefer`, no el orden en que la base devuelve las filas.
+    const mode = <T>(values: T[], prefer: (a: T, b: T) => number) => {
       const counts = new Map<T, number>();
       for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
-      return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+      return [...counts.entries()].sort((a, b) => b[1] - a[1] || prefer(a[0], b[0]))[0][0];
     };
     const byConcept = new Map<string, { dueDate: string; amount: number }[]>();
     for (const c of contributions.filter((x) => !x.voided)) {
@@ -295,8 +296,8 @@ export class FinanceService {
     return [...byConcept.entries()]
       .map(([concept, rows]) => ({
         concept,
-        dueDate: mode(rows.map((r) => r.dueDate)),
-        amount: rows.length ? mode(rows.map((r) => r.amount)) : plan.amount,
+        dueDate: mode(rows.map((r) => r.dueDate), (a, b) => b.localeCompare(a)), // la más tardía
+        amount: rows.length ? mode(rows.map((r) => r.amount), (a, b) => Number(b === plan.amount) - Number(a === plan.amount) || a - b) : plan.amount,
       }))
       .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   }

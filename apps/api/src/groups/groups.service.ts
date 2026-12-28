@@ -98,6 +98,8 @@ export class GroupsService {
 
   /** Nunca dejar el curso sin administrador activo. */
   private async assertNotLastAdmin(tx: Prisma.TransactionClient, groupId: string, membershipId: string) {
+    // Se cruza con la eliminación de cuentas, que bloquea el curso (PrivacyService.lockGroups).
+    await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "id" = ${groupId} FOR UPDATE`;
     const others = await tx.membership.count({ where: { groupId, role: 'ADMIN', status: 'ACTIVE', id: { not: membershipId } } });
     if (others === 0) throw new ConflictException('El curso debe tener al menos un administrador. Asigna otro antes de hacer este cambio.');
   }
