@@ -2,7 +2,7 @@ Esta política explica qué datos personales guarda Colectia, para qué los usa,
 
 ## 1. Quién responde por tus datos
 
-El responsable de los datos de Colectia es [PENDIENTE: nombre completo o razón social, RUT y domicilio].
+El responsable de los datos de Colectia es [PENDIENTE: razón social, RUT, domicilio y representante legal de la empresa, por constituir].
 
 Para cualquier consulta o solicitud sobre tus datos escribe a [PENDIENTE: correo de contacto].
 
