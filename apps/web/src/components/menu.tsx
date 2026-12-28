@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+const ALIGN = { left: 'left-0', right: 'right-0', responsive: 'left-0 sm:left-auto sm:right-0' };
+
 /**
  * Menú desplegable accesible: se cierra con clic afuera, con Escape o al elegir una opción.
  * `trigger` recibe el estado y devuelve el contenido del botón.
@@ -17,7 +19,8 @@ export function Menu({
   label: string;
   buttonClass: string;
   trigger: (open: boolean) => React.ReactNode;
-  align?: 'left' | 'right';
+  /** `responsive`: a la izquierda en móvil, a la derecha desde `sm`. */
+  align?: keyof typeof ALIGN;
   width?: string;
   children: (close: () => void) => React.ReactNode;
 }) {
@@ -46,7 +49,7 @@ export function Menu({
       {open && (
         <div
           role="menu"
-          className={`absolute ${align === 'right' ? 'right-0' : 'left-0'} mt-2 ${width} rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-card p-gutter-sm z-30 flex flex-col gap-1`}
+          className={`absolute ${ALIGN[align]} mt-2 ${width} rounded-lg border border-outline-variant/60 bg-surface-container-lowest shadow-card p-gutter-sm z-30 flex flex-col gap-1`}
         >
           {children(() => setOpen(false))}
         </div>

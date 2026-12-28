@@ -130,15 +130,14 @@ export function AppShell({
         </nav>
       </aside>
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-16 py-2.5 px-gutter-lg bg-surface-container-lowest border-b border-outline-variant/60 flex flex-wrap items-center justify-between gap-gutter-sm sticky top-0 z-10">
-          <div className="flex items-center gap-gutter-sm">
+        <header className="min-h-16 py-2.5 px-gutter-lg bg-surface-container-lowest border-b border-outline-variant/60 flex flex-wrap items-center gap-gutter-sm sticky top-0 z-10">
+          <div className="flex-1 min-w-0 flex items-center gap-gutter-sm">
             <div className="lg:hidden"><LogoMark size="sm" /></div>
             <h1 className="font-headline font-semibold text-headline-md text-on-surface">{title}</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            {actions}
-            <UserMenu />
-          </div>
+          {/* En móvil la acción baja a su propia fila, para que la cuenta quede siempre arriba a la derecha. */}
+          <div className="order-last basis-full sm:order-none sm:basis-auto empty:hidden">{actions}</div>
+          <UserMenu />
         </header>
         <main className="p-gutter-lg pb-28 lg:pb-gutter-lg max-w-[1280px] w-full mx-auto flex flex-col gap-gutter-lg">{children}</main>
       </div>
