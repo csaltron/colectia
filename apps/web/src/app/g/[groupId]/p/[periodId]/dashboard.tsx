@@ -468,7 +468,7 @@ function Contributions({
           {conceptSelect}
         </header>
         <div className="relative overflow-x-auto">
-          <table className="w-full">
+          <table className="stack-table w-full">
             <thead className="bg-surface-container-low border-y border-outline-variant/60">
               <tr>
                 <th className={th}>Concepto</th>
@@ -485,12 +485,12 @@ function Contributions({
               )}
               {items.map((x) => (
                 <tr key={x.id} className="border-b border-outline-variant/40 last:border-0">
-                  <td className={`${td} text-on-surface`}>{x.concept}</td>
-                  <td className={`${td} text-on-surface-variant`}>{shortDate(x.dueDate)}</td>
-                  <td className={`${td} text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
-                  <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
-                  <td className={td}><StatusChip status={x.status} /></td>
-                  <td className={`${td} text-right whitespace-nowrap`}>{itemActions(x)}</td>
+                  <td className={`${td} stack-title text-on-surface`}>{x.concept}</td>
+                  <td data-label="Vence" className={`${td} order-1 md:order-none text-on-surface-variant`}>{shortDate(x.dueDate)}</td>
+                  <td data-label="Monto" className={`${td} order-1 md:order-none text-right tabular-nums`}>{formatClp(x.expectedAmount)}</td>
+                  <td data-label="Por pagar" className={`${td} order-1 md:order-none text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(x.pending)}</td>
+                  <td className={`${td} stack-end`}><StatusChip status={x.status} /></td>
+                  <td className={`${td} stack-actions order-2 md:order-none text-right whitespace-nowrap`}>{itemActions(x)}</td>
                 </tr>
               ))}
             </tbody>
@@ -542,7 +542,7 @@ function Contributions({
         )}
       </header>
       <div className="relative overflow-x-auto">
-        <table className="w-full">
+        <table className="stack-table w-full">
           <thead className="bg-surface-container-low border-y border-outline-variant/60">
             <tr>
               <th className={th}>Familia</th>
@@ -598,42 +598,44 @@ function FamilyRows({
   return (
     <>
       <tr className={`border-b border-outline-variant/40 hover:bg-surface-container-low/60 ${open ? 'bg-surface-container-low/60' : ''}`}>
-        <td className={td}>
+        <td className={`${td} stack-title`}>
           <button type="button" onClick={onToggle} aria-expanded={open} className="flex items-center gap-2 text-on-surface text-left">
             <span aria-hidden className={`inline-block text-on-surface-variant transition-transform duration-[120ms] ${open ? 'rotate-90' : ''}`}>›</span>
-            {f.name}
-            <span className="text-label-sm font-normal text-on-surface-variant">({active} cuota{active === 1 ? '' : 's'})</span>
+            <span>
+              {f.name}{' '}
+              <span className="text-label-sm font-normal text-on-surface-variant whitespace-nowrap">({active} cuota{active === 1 ? '' : 's'})</span>
+            </span>
           </button>
         </td>
-        <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(f.paid)}</td>
-        <td className={`${td} text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(f.overdue)}</td>
-        <td className={`${td} text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{f.overdueCount}</td>
-        <td className={td}>
+        <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface-variant`}>{formatClp(f.paid)}</td>
+        <td data-label="Deuda vencida" className={`${td} order-1 md:order-none text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{formatClp(f.overdue)}</td>
+        <td data-label="Atrasadas" className={`${td} order-1 md:order-none text-right tabular-nums ${late ? 'text-warning' : 'text-on-surface-variant'}`}>{f.overdueCount}</td>
+        <td className={`${td} stack-end`}>
           <span className={`inline-block px-2.5 py-0.5 rounded-full text-label-sm whitespace-nowrap ${late ? 'bg-warning-container text-on-warning-container' : 'bg-secondary-container text-on-secondary-container'}`}>
             {late ? 'Con deuda' : 'Al día'}
           </span>
         </td>
-        <td className={`${td} text-right whitespace-nowrap`}>
+        <td className={`${td} stack-actions order-2 md:order-none text-right whitespace-nowrap`}>
           {whatsapp && <a href={whatsapp} target="_blank" rel="noreferrer" className={buttonGhost} title="Abre WhatsApp con el mensaje de cobro; tú eliges el contacto">WhatsApp</a>}
           <button type="button" onClick={onToggle} className={buttonGhost}>{open ? 'Ocultar' : 'Ver cuotas'}</button>
         </td>
       </tr>
       {open &&
         f.items.map((x) => (
-          <tr key={x.id} className="border-b border-outline-variant/40 bg-surface-container-low/30 text-body-md">
-            <td className={`${td} pl-10 text-on-surface`}>
+          <tr key={x.id} className="border-b border-outline-variant/40 stack-nested bg-surface-container-low/30 text-body-md">
+            <td className={`${td} stack-title pl-10 text-on-surface`}>
               {x.concept}
               <span className="block text-label-sm font-normal text-on-surface-variant">Vence {shortDate(x.dueDate)} · {formatClp(x.expectedAmount)}</span>
               {(x.voidReason || x.exemptReason) && (
                 <span className="block text-label-sm font-normal text-on-surface-variant">Motivo: {x.voidReason ?? x.exemptReason}</span>
               )}
             </td>
-            <td className={`${td} text-right tabular-nums text-on-surface-variant`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
-            <td className={`${td} text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`} colSpan={2}>
-              {x.pending > 0 ? `Por pagar ${formatClp(x.pending)}` : '—'}
+            <td data-label="Pagado" className={`${td} order-1 md:order-none text-right tabular-nums text-on-surface-variant`}>{formatClp(billable(x) ? x.expectedAmount - x.pending : 0)}</td>
+            <td data-label="Por pagar" className={`${td} order-1 md:order-none text-right tabular-nums ${x.pending > 0 ? 'text-warning' : 'text-on-surface-variant'}`} colSpan={2}>
+              {x.pending > 0 ? <><span className="hidden md:inline">Por pagar </span>{formatClp(x.pending)}</> : '—'}
             </td>
-            <td className={td}><StatusChip status={x.status} /></td>
-            <td className={`${td} text-right whitespace-nowrap`}>{itemActions(x)}</td>
+            <td className={`${td} stack-end`}><StatusChip status={x.status} /></td>
+            <td className={`${td} stack-actions order-2 md:order-none text-right whitespace-nowrap`}>{itemActions(x)}</td>
           </tr>
         ))}
     </>

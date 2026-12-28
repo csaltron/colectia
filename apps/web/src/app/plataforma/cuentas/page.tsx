@@ -57,7 +57,7 @@ export default function PlataformaCuentasPage() {
               <p className="p-gutter-md text-body-md text-on-surface-variant">Nadie más que la administración puede crear cursos.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px]">
+                <table className="stack-table w-full md:min-w-[720px]">
                   <thead className="bg-surface-container-low">
                     <tr>
                       <th className={th}>Cuenta</th>
@@ -70,18 +70,18 @@ export default function PlataformaCuentasPage() {
                   <tbody className="divide-y divide-outline-variant/40">
                     {grants.map((g) => (
                       <tr key={g.id}>
-                        <td className={td}>
+                        <td className={`${td} stack-full`}>
                           <p className="text-label-lg text-on-surface">{g.name?.trim() || g.email}</p>
                           {g.name && <p className="text-label-sm font-normal text-on-surface-variant">{g.email}</p>}
                           {g.note && <p className="text-label-sm font-normal text-on-surface-variant">{g.note}</p>}
                         </td>
-                        <td className={`${td} tabular-nums`}>
+                        <td data-label="Cursos creados" className={`${td} tabular-nums`}>
                           {g.maxGroups === null ? `${g.used} · sin tope` : `${g.used} de ${g.maxGroups}`}{' '}
                           {g.maxGroups !== null && g.used >= g.maxGroups && <Badge tone="warn">Tope</Badge>}
                         </td>
-                        <td className={td}>{fecha(g.createdAt)}</td>
-                        <td className={td}>{g.lastAccess ? fecha(g.lastAccess) : <span className="text-on-surface-variant">Nunca</span>}</td>
-                        <td className={`${td} text-right`}>
+                        <td data-label="Habilitada" className={td}>{fecha(g.createdAt)}</td>
+                        <td data-label="Último ingreso" className={td}>{g.lastAccess ? fecha(g.lastAccess) : <span className="text-on-surface-variant">Nunca</span>}</td>
+                        <td className={`${td} stack-full text-right`}>
                           <button type="button" onClick={() => revoke(g)} className={buttonSecondary}>Quitar</button>
                         </td>
                       </tr>

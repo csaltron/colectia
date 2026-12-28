@@ -93,3 +93,32 @@ body {
 .help-prose table { width: 100%; border-collapse: collapse; font-size: var(--text-body-md); display: block; overflow-x: auto; }
 .help-prose th, .help-prose td { border-bottom: 1px solid var(--color-outline-variant); padding: 0.5rem 0.75rem; }
 .help-prose th { color: var(--color-on-surface-variant); font-weight: 600; text-align: left; }
+
+/* Safari en iPhone da a los campos de fecha un ancho y alto propios que ignoran la columna: se salen de la tarjeta. */
+@supports (-webkit-touch-callout: none) {
+  /* Con menos de 16px, Safari acerca la pantalla al tocar el campo. */
+  input, select, textarea { font-size: 16px; }
+  input[type='date'] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; }
+  input[type='date']::-webkit-date-and-time-value { margin: 0; min-height: 20px; text-align: left; }
+}
+
+/*
+ * Tablas en móvil: cada fila pasa a ser un bloque de 3 columnas, para ver todos los datos sin desplazar hacia el lado.
+ * En las celdas: `stack-title` (2 columnas), `stack-full` (toda la fila), `stack-end` (a la derecha),
+ * `stack-actions` (botones) y `data-label` para el nombre de la columna, porque el encabezado se oculta.
+ */
+@media (width < 48rem) {
+  .stack-table, .stack-table > :is(tbody, tfoot) { display: block; }
+  .stack-table > thead { display: none; }
+  .stack-table > tbody { border-top: 1px solid color-mix(in oklab, var(--color-outline-variant) 60%, transparent); }
+  .stack-table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; align-items: start; padding: 12px var(--spacing-gutter-lg); }
+  .stack-table tr.stack-nested { padding-left: 40px; }
+  .stack-table td:not(.hidden) { display: block; max-width: none; padding: 0; text-align: left; }
+  .stack-table td:empty { display: none; }
+  .stack-table td.stack-title { grid-column: span 2; overflow-wrap: anywhere; }
+  .stack-table td.stack-full, .stack-table td:only-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .stack-table td.stack-end { text-align: right; }
+  .stack-table td.stack-actions { grid-column: 1 / -1; margin-inline: -10px; }
+  .stack-table td[colspan='2'] { grid-column: span 2; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--text-label-sm); line-height: var(--text-label-sm--line-height); color: var(--color-on-surface-variant); }
+}

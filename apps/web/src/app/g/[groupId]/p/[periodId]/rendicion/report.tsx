@@ -80,8 +80,8 @@ export function Report({ groupId, periodId }: { groupId: string; periodId: strin
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-gutter-md">
               <Figure label="Saldo inicial" value={formatClp(data.s.openingBalance)} />
-              <Figure label="Ingresos" value={`+${formatClp(data.s.totalIncome)}`} tone="text-secondary" />
-              <Figure label="Egresos" value={`−${formatClp(data.s.totalExpense)}`} tone="text-error" />
+              <Figure label="Ingresos" value={`${data.s.totalIncome > 0 ? '+' : ''}${formatClp(data.s.totalIncome)}`} tone="text-secondary" />
+              <Figure label="Egresos" value={`${data.s.totalExpense > 0 ? '−' : ''}${formatClp(data.s.totalExpense)}`} tone="text-error" />
               <Figure label={closed ? 'Saldo final' : 'Saldo actual'} value={formatClp(closed ? (data.closure.finalBalance ?? data.s.balance) : data.s.balance)} tone={data.s.balance < 0 ? 'text-error' : 'text-on-surface'} />
             </div>
           </Card>

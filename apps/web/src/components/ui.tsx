@@ -77,7 +77,7 @@ export function Dialog({ title, onClose, children, wide = false }: { title: stri
 
 export function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <label className="flex flex-col gap-1.5">
+    <label className="flex flex-col gap-1.5 min-w-0">
       <span className="text-label-sm text-on-surface">{label}</span>
       {children}
       {hint && <span className="text-label-sm font-normal text-on-surface-variant">{hint}</span>}

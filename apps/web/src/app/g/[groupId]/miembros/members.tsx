@@ -175,7 +175,7 @@ function Families({ groupId, periodId, families, onChange }: { groupId: string; 
 
   return (
     <Card className="flex flex-col gap-gutter-md">
-      <header className="flex items-start justify-between gap-gutter-sm">
+      <header className="flex flex-col sm:flex-row items-start justify-between gap-gutter-sm">
         <div>
           <h2 className="font-headline font-semibold text-title-md text-on-surface">Familias ({families.filter((f) => f.active).length})</h2>
           <p className="text-body-md text-on-surface-variant">Unidad de cobro de las cuotas. Se nombran con los apellidos del estudiante, siempre como «Familia Apellido Apellido». No se guardan RUT ni otros datos de los estudiantes.</p>
@@ -193,12 +193,10 @@ function Families({ groupId, periodId, families, onChange }: { groupId: string; 
           }}
         />
       )}
-      <form onSubmit={add} className="flex flex-col gap-1">
-        <div className="flex gap-gutter-sm">
-          <FamilyNameInput value={name} onChange={setName} />
-          <button disabled={preview !== null && !preview.ok} className={`${buttonPrimary} shrink-0`}>Agregar</button>
-        </div>
-        <FamilyNameHint preview={preview} />
+      <form onSubmit={add} className="grid sm:grid-cols-[1fr_auto] gap-x-gutter-sm gap-y-1">
+        <FamilyNameInput value={name} onChange={setName} />
+        <div className="sm:order-last sm:col-span-2"><FamilyNameHint preview={preview} /></div>
+        <button disabled={preview !== null && !preview.ok} className={`${buttonPrimary} mt-2 sm:mt-0`}>Agregar</button>
       </form>
       {error && <Notice tone="error">{error}</Notice>}
       {periodId && pendingPlans.length > 0 && <PendingPlansNotice groupId={groupId} periodId={periodId} plans={pendingPlans} onClose={() => setPendingPlans([])} />}
@@ -446,7 +444,7 @@ function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; on
         {error && <div className="mt-gutter-sm"><Notice tone="error">{error}</Notice></div>}
       </header>
       <div className="relative overflow-x-auto">
-        <table className="w-full">
+        <table className="stack-table w-full">
           <thead className="bg-surface-container-low border-y border-outline-variant/60">
             <tr>
               <th className={th}>Persona</th>
@@ -457,15 +455,15 @@ function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; on
           <tbody>
             {o.memberships.map((m) => (
               <tr key={m.id} className="border-b border-outline-variant/40 last:border-0">
-                <td className={td}>
+                <td className={`${td} stack-title`}>
                   <div className="text-on-surface">
                     {who(m)}
                     {m.family && <span className="text-on-surface-variant"> · {m.family.displayName}</span>}
                   </div>
                   {m.user.name && <div className="text-label-sm font-normal text-on-surface-variant">{m.user.email}</div>}
                 </td>
-                <td className={td}>{RoleLabel[m.role]}</td>
-                <td className={`${td} text-right`}>
+                <td className={`${td} stack-end`}>{RoleLabel[m.role]}</td>
+                <td className={`${td} stack-actions text-right`}>
                   {m.role !== 'GUARDIAN' && <button onClick={() => setRoleFor(m)} className={buttonGhost}>Cambiar rol</button>}
                   <button onClick={() => remove(m)} className={`${buttonGhost} text-error!`}>Quitar</button>
                 </td>
@@ -473,12 +471,12 @@ function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; on
             ))}
             {o.invitations.map((i) => (
               <tr key={i.id} className="border-b border-outline-variant/40 last:border-0 bg-surface-container-low/60">
-                <td className={`${td} text-on-surface-variant`}>
+                <td className={`${td} stack-title text-on-surface-variant`}>
                   <div className="break-all">{i.email}</div>
                   <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm whitespace-nowrap">Invitación pendiente</span>
                 </td>
-                <td className={td}>{RoleLabel[i.role]}</td>
-                <td className={`${td} text-right`}>
+                <td className={`${td} stack-end`}>{RoleLabel[i.role]}</td>
+                <td className={`${td} stack-actions text-right`}>
                   <button onClick={() => revoke(i.id, i.email)} className={`${buttonGhost} text-error!`}>Cancelar</button>
                 </td>
               </tr>

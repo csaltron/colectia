@@ -159,7 +159,7 @@ export function Activities({ groupId, periodId }: { groupId: string; periodId: s
 
       {data && data.a.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
+        <div role="group" aria-label="Filtrar por estado" className="flex flex-wrap gap-1 p-1 rounded-3xl bg-surface-container-low border border-outline-variant/60 w-fit">
           {tabs.map(([k, label]) => (
             <button
               key={k}
@@ -277,16 +277,16 @@ function ActivityTable({ rows, onOpen }: { rows: Activity[]; onOpen: (x: Activit
   const num = 'px-3 py-2.5 text-right tabular-nums whitespace-nowrap';
   return (
     <Card className="p-0! overflow-x-auto">
-      <table className="w-full text-body-md">
+      <table className="stack-table w-full text-body-md">
         <thead className="border-b border-outline-variant/60">
           <tr>
             <th className={th}>Actividad</th>
             <th className={`${th} hidden md:table-cell`}>Fecha</th>
             <th className={th}>Estado</th>
-            <th className={`${th} text-right! hidden sm:table-cell`}>Presupuesto</th>
+            <th className={`${th} text-right!`}>Presupuesto</th>
             <th className={`${th} text-right!`}>Gastado</th>
             <th className={`${th} text-right! hidden lg:table-cell`}>Recaudado</th>
-            <th className={`${th} text-right! hidden sm:table-cell`}>Resultado</th>
+            <th className={`${th} text-right!`}>Resultado</th>
             <th className={`${th} hidden lg:table-cell w-36`}>Uso</th>
           </tr>
         </thead>
@@ -303,18 +303,18 @@ function ActivityTable({ rows, onOpen }: { rows: Activity[]; onOpen: (x: Activit
                 className="cursor-pointer hover:bg-surface-container-low focus-visible:bg-surface-container-low outline-none"
                 aria-label={`Ver detalle de ${x.name}`}
               >
-                <td className="px-3 py-2.5 max-w-[16rem]">
-                  <span className="block truncate text-on-surface font-medium">{x.name}</span>
+                <td className="stack-title px-3 py-2.5 max-w-[16rem]">
+                  <span className="block md:truncate text-on-surface font-medium">{x.name}</span>
                   <span className="block md:hidden text-label-sm font-normal text-on-surface-variant">{x.date ? shortDate(x.date) : 'Sin fecha'}</span>
                 </td>
                 <td className="px-3 py-2.5 hidden md:table-cell text-on-surface-variant whitespace-nowrap">{x.date ? shortDate(x.date) : 'Sin fecha'}</td>
-                <td className="px-3 py-2.5">
+                <td className="stack-end px-3 py-2.5">
                   <span className={`px-2 py-0.5 rounded-full text-label-sm whitespace-nowrap ${statusStyle[x.status]}`}>{ActivityStatusLabel[x.status]}</span>
                 </td>
-                <td className={`${num} hidden sm:table-cell text-on-surface`}>{formatClp(x.budget)}</td>
-                <td className={`${num} text-error`}>{formatClp(x.spent)}</td>
+                <td data-label="Presupuesto" className={`${num} text-on-surface`}>{formatClp(x.budget)}</td>
+                <td data-label="Gastado" className={`${num} text-error`}>{formatClp(x.spent)}</td>
                 <td className={`${num} hidden lg:table-cell text-secondary`}>{formatClp(x.income)}</td>
-                <td className={`${num} hidden sm:table-cell ${net < 0 ? 'text-error' : 'text-on-surface'}`}>{formatClp(net)}</td>
+                <td data-label="Resultado" className={`${num} ${net < 0 ? 'text-error' : 'text-on-surface'}`}>{formatClp(net)}</td>
                 <td className="px-3 py-2.5 hidden lg:table-cell">
                   {x.budget === 0 ? (
                     <span className="text-label-sm font-normal text-on-surface-variant">Sin presupuesto</span>
