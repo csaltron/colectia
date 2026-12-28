@@ -150,7 +150,7 @@ describe('Colectia API (e2e)', () => {
     summary = await http().get(`/groups/${groupId}/periods/${periodId}/summary`).set('Cookie', tCookie).expect(200);
     expect(summary.body.balance).toBe(35_000);
     const movements = await http().get(`/groups/${groupId}/periods/${periodId}/movements`).set('Cookie', gCookie).expect(200);
-    expect(movements.body).toHaveLength(2); // el anulado sigue visible
+    expect(movements.body.items).toHaveLength(2); // el anulado sigue visible
     const audit = await prisma.auditLog.findMany({ where: { groupId, action: 'movement.void' } });
     expect(audit).toHaveLength(1);
 
@@ -250,7 +250,7 @@ describe('Colectia API (e2e)', () => {
     expect(Buffer.from(got.body).subarray(0, 5).toString()).toBe('%PDF-');
 
     const list = await http().get(`/groups/${gid}/periods/${pid}/movements`).set('Cookie', tCookie).expect(200);
-    expect(list.body[0].receipts).toHaveLength(1);
+    expect(list.body.items[0].receipts).toHaveLength(1);
     expect(await prisma.auditLog.count({ where: { groupId: gid, action: 'receipt.view' } })).toBe(1);
 
     // Otro usuario sin membresía no lo ve.
@@ -279,7 +279,7 @@ describe('Colectia API (e2e)', () => {
     expect(list.body[0]).toMatchObject({ name: 'Paseo fin de año', budget: 50_000, spent: 30_000, remaining: 20_000, executionRate: 60 });
     expect(list.body[0].movements).toEqual([expect.objectContaining({ type: 'EXPENSE', amount: 30_000, description: 'Reserva bus' })]);
     const movs = await http().get(`/groups/${gid}/periods/${pid}/movements`).set('Cookie', cookie).expect(200);
-    expect(movs.body.find((m: { description: string }) => m.description === 'Reserva bus').activity).toMatchObject({ id: act.body.id, name: 'Paseo fin de año' });
+    expect(movs.body.items.find((m: { description: string }) => m.description === 'Reserva bus').activity).toMatchObject({ id: act.body.id, name: 'Paseo fin de año' });
     // Editar presupuesto: se recalcula lo disponible; fecha fuera del año se rechaza.
     await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: '2028-01-02', budget: 80_000 }).expect(422);
     await http().post(`/groups/${gid}/activities/${act.body.id}`).set('Cookie', cookie).send({ name: 'Paseo fin de año', date: null, budget: 80_000 }).expect(200);

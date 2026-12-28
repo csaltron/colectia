@@ -17,9 +17,10 @@ import {
 } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
 import { buttonGhost, Card, inputClass, Notice, StatusChip } from '@/components/ui';
-import { api, API_URL, uploadFile } from '@/lib/api';
+import { api } from '@/lib/api';
 import { MovementDialog, PlanDialog, VoidDialog } from './forms';
 import { ContributionDialog, PlansDialog } from './corrections';
+import { MovementsCard, type Movement } from './movements';
 import { PaymentReportsCard, RemindersDialog, ReportPaymentDialog, type PaymentReport } from './cobranza';
 import { groupLinks } from '@/components/nav';
 import { RegisterMenu } from '@/components/register-menu';
@@ -43,21 +44,6 @@ interface Contribution {
   voidReason: string | null;
   exemptReason: string | null;
   family: { displayName: string };
-}
-interface Movement {
-  id: string;
-  type: 'INCOME' | 'EXPENSE';
-  amount: number;
-  occurredOn: string;
-  description: string;
-  status: 'CONFIRMED' | 'VOIDED';
-  voidReason: string | null;
-  category: { name: string } | null;
-  activity: { id: string; name: string } | null;
-  /** Familia del pago (solo visible para la directiva, o para el apoderado si es la suya). */
-  family: { id: string; displayName: string } | null;
-  receipts: { id: string; fileName: string }[];
-  paymentReport: { id: string } | null;
 }
 interface GroupItem {
   id: string;
@@ -100,7 +86,9 @@ function Kpi({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function Dashboard({ groupId, periodId }: { groupId: string; periodId: string }) {
-  const [data, setData] = useState<{ s: Summary; c: Contribution[]; m: Movement[]; g?: GroupItem; closure: Closure; r: PaymentReport[] } | null>(null);
+  const [data, setData] = useState<{ s: Summary; c: Contribution[]; g?: GroupItem; closure: Closure; r: PaymentReport[] } | null>(null);
+  /** Cambia con cada recarga, para que la lista de movimientos vuelva a pedir su página. */
+  const [version, setVersion] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const searchParams = useSearchParams();
   // Desde Miembros (familia recién creada) se llega con ?cobros=1 para abrir la lista de cobros.
@@ -111,12 +99,14 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
     Promise.all([
       api<Summary>(`${base}/summary`),
       api<Contribution[]>(`${base}/contributions`),
-      api<Movement[]>(`${base}/movements`),
       api<GroupItem[]>('/me/groups'),
       api<Closure>(`${base}/closure`),
       api<PaymentReport[]>(`${base}/payment-reports`).catch(() => [] as PaymentReport[]),
     ])
-      .then(([s, c, m, gs, closure, r]) => setData({ s, c, m, g: gs.find((x) => x.id === groupId), closure, r }))
+      .then(([s, c, gs, closure, r]) => {
+        setData({ s, c, g: gs.find((x) => x.id === groupId), closure, r });
+        setVersion((v) => v + 1);
+      })
       .catch((e: Error) => setError(e.message));
   }, [groupId, periodId]);
 
@@ -169,6 +159,7 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
       {data && (
         <Content
           {...data}
+          version={version}
           groupId={groupId}
           periodId={periodId}
           canWrite={canWrite}
@@ -216,10 +207,10 @@ export function Dashboard({ groupId, periodId }: { groupId: string; periodId: st
 function Content({
   s,
   c,
-  m,
   r,
   g,
   closure,
+  version,
   groupId,
   periodId,
   canWrite,
@@ -230,10 +221,10 @@ function Content({
 }: {
   s: Summary;
   c: Contribution[];
-  m: Movement[];
   r: PaymentReport[];
   g?: GroupItem;
   closure: Closure;
+  version: number;
   groupId: string;
   periodId: string;
   canWrite: boolean;
@@ -244,7 +235,6 @@ function Content({
 }) {
   const rate = s.collection.collectionRate;
   const informed = new Set(r.filter((x) => x.status === 'PENDING').map((x) => x.contributionId));
-  const mv = useMovementFilters(m);
   return (
     <>
       {s.period.status === 'CLOSED' && (
@@ -314,157 +304,15 @@ function Content({
         onAction={onAction}
       />
 
-      <Card className="p-0! overflow-hidden">
-        <header className="px-gutter-lg pt-gutter-lg pb-gutter-md">
-          <h2 className="font-headline font-semibold text-title-md text-on-surface">Ingresos y egresos</h2>
-          <p className="text-body-md text-on-surface-variant">Los movimientos anulados se conservan para mantener la trazabilidad.</p>
-          {m.length > 0 && <MovementFilters f={mv} />}
-        </header>
-        <div className="relative overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-surface-container-low border-y border-outline-variant/60">
-              <tr>
-                <th className={th}>Fecha</th>
-                <th className={th}>Descripción</th>
-                <th className={th}>Categoría</th>
-                <th className={th}>Respaldo</th>
-                <th className={`${th} text-right`}>Monto</th>
-                {canWrite && <th className={th}><span className="sr-only">Acciones</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {m.length === 0 && (
-                <tr><td colSpan={canWrite ? 6 : 5} className={`${td} text-on-surface-variant`}>Aún no hay movimientos en este período.</td></tr>
-              )}
-              {m.length > 0 && mv.rows.length === 0 && (
-                <tr><td colSpan={canWrite ? 6 : 5} className={`${td} text-on-surface-variant`}>Ningún movimiento coincide con el filtro.</td></tr>
-              )}
-              {mv.rows.map((x) => {
-                const voided = x.status === 'VOIDED';
-                const color = voided ? 'text-on-surface-variant line-through' : x.type === 'INCOME' ? 'text-secondary' : 'text-error';
-                return (
-                  <tr key={x.id} className={`border-b border-outline-variant/40 last:border-0 ${voided ? 'bg-surface-container-low/60' : ''}`}>
-                    <td className={`${td} text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
-                    <td className={`${td} text-on-surface`}>
-                      <span className={voided ? 'line-through text-on-surface-variant' : ''}>{x.description}</span>
-                      {x.family && <span className="block text-label-sm font-normal text-on-surface-variant">{x.family.displayName}</span>}
-                      {x.activity && (
-                        <a
-                          href={`/g/${groupId}/p/${periodId}/actividades`}
-                          className="ml-2 inline-block px-2 py-0.5 rounded-full bg-primary-container text-on-primary-container text-label-sm hover:opacity-90"
-                          title="Movimiento asociado a una actividad"
-                        >
-                          {x.activity.name}
-                        </a>
-                      )}
-                      {voided && (
-                        <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-label-sm">
-                          Anulado: {x.voidReason}
-                        </span>
-                      )}
-                    </td>
-                    <td className={`${td} text-on-surface-variant`}>{x.category?.name ?? 'Pago de aporte'}</td>
-                    <td className={td}>
-                      <Receipts groupId={groupId} movement={x} canUpload={canWrite && !voided} canSeeInformed={canWrite} onChange={onChange} />
-                    </td>
-                    <td className={`${td} text-right tabular-nums whitespace-nowrap ${color}`}>
-                      {x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}
-                    </td>
-                    {canWrite && (
-                      <td className={`${td} text-right`}>
-                        {!voided && <button onClick={() => onAction({ kind: 'void', movement: x })} className={`${buttonGhost} text-error!`}>Anular</button>}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-            {mv.rows.length > 0 && mv.filtered && (
-              <tfoot className="border-t border-outline-variant/60 bg-surface-container-low">
-                <tr>
-                  <td colSpan={canWrite ? 6 : 5} className={`${td} text-label-sm text-on-surface-variant`}>
-                    {mv.rows.length} de {m.length} movimientos · Ingresos <span className="text-secondary tabular-nums">{formatClp(mv.income)}</span> · Egresos{' '}
-                    <span className="text-error tabular-nums">{formatClp(mv.expense)}</span> · Neto <span className="tabular-nums">{formatClp(mv.income - mv.expense)}</span>
-                    <span className="font-normal"> (sin anulados)</span>
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </Card>
+      <MovementsCard
+        groupId={groupId}
+        periodId={periodId}
+        canWrite={canWrite}
+        version={version}
+        onVoid={(movement) => onAction({ kind: 'void', movement })}
+        onChange={onChange}
+      />
     </>
-  );
-}
-
-function Receipts({
-  groupId,
-  movement,
-  canUpload,
-  canSeeInformed,
-  onChange,
-}: {
-  groupId: string;
-  movement: Movement;
-  canUpload: boolean;
-  canSeeInformed: boolean;
-  onChange: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await uploadFile(`/groups/${groupId}/movements/${movement.id}/receipts`, file);
-      onChange();
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {movement.receipts.map((r, i) => (
-        <a
-          key={r.id}
-          href={`${API_URL}/groups/${groupId}/receipts/${r.id}`}
-          target="_blank"
-          rel="noreferrer"
-          title={r.fileName}
-          className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm hover:opacity-90"
-        >
-          {movement.receipts.length > 1 ? `Comprobante ${i + 1}` : 'Comprobante'}
-        </a>
-      ))}
-      {movement.paymentReport &&
-        (canSeeInformed ? (
-          <a
-            href={`${API_URL}/groups/${groupId}/payment-reports/${movement.paymentReport.id}/file`}
-            target="_blank"
-            rel="noreferrer"
-            className="px-2.5 py-0.5 rounded-full bg-secondary-container text-on-secondary-container text-label-sm hover:opacity-90"
-          >
-            Comprobante informado
-          </a>
-        ) : (
-          <span className="text-label-sm font-normal text-on-surface-variant" title="Lo ven tesorería y la familia que pagó">Comprobante privado</span>
-        ))}
-      {canUpload && (
-        <label className={`${buttonGhost} cursor-pointer`}>
-          {busy ? 'Subiendo…' : movement.receipts.length ? '+ Otro' : 'Adjuntar'}
-          <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="sr-only" onChange={onFile} disabled={busy} />
-        </label>
-      )}
-      {!canUpload && movement.receipts.length === 0 && !movement.paymentReport && <span className="text-label-sm font-normal text-on-surface-variant">Sin respaldo</span>}
-      {error && <span className="text-label-sm text-error">{error}</span>}
-    </div>
   );
 }
 
@@ -789,138 +637,5 @@ function FamilyRows({
           </tr>
         ))}
     </>
-  );
-}
-
-type MovementSort = 'date-desc' | 'date-asc' | 'amount-desc' | 'amount-asc';
-type MovementKind = 'all' | 'INCOME' | 'EXPENSE';
-type DateRange = 'all' | '30d' | 'month';
-
-const monthLabel = (ym: string) => {
-  const [y, mo] = ym.split('-').map(Number);
-  const t = new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString('es-CL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
-const categoryOf = (x: Movement) => x.category?.name ?? 'Pago de aporte';
-
-/** Filtros rápidos de movimientos: período (mes o últimos 30 días), tipo, categoría y orden. */
-function useMovementFilters(m: Movement[]) {
-  const [range, setRange] = useState<DateRange>('all');
-  const [month, setMonth] = useState('');
-  const [kind, setKind] = useState<MovementKind>('all');
-  const [category, setCategory] = useState('');
-  const [activity, setActivity] = useState('');
-  const [family, setFamily] = useState('');
-  const [sort, setSort] = useState<MovementSort>('date-desc');
-  const [since] = useState(() => new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  const months = useMemo(() => [...new Set(m.map((x) => x.occurredOn.slice(0, 7)))].sort().reverse(), [m]);
-  const categories = useMemo(() => [...new Set(m.map(categoryOf))].sort((a, b) => a.localeCompare(b, 'es')), [m]);
-  const activities = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const x of m) if (x.activity) map.set(x.activity.id, x.activity.name);
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }, [m]);
-  const families = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const x of m) if (x.family) map.set(x.family.id, x.family.displayName);
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
-  }, [m]);
-  const rows = useMemo(() => {
-    const out = m.filter(
-      (x) =>
-        (range === 'all' || (range === 'month' ? !month || x.occurredOn.startsWith(month) : x.occurredOn.slice(0, 10) >= since)) &&
-        (kind === 'all' || x.type === kind) &&
-        (!category || categoryOf(x) === category) &&
-        (!activity || (activity === 'any' ? !!x.activity : x.activity?.id === activity)) &&
-        (!family || x.family?.id === family),
-    );
-    const cmp: Record<MovementSort, (a: Movement, b: Movement) => number> = {
-      'date-desc': (a, b) => b.occurredOn.localeCompare(a.occurredOn),
-      'date-asc': (a, b) => a.occurredOn.localeCompare(b.occurredOn),
-      'amount-desc': (a, b) => b.amount - a.amount,
-      'amount-asc': (a, b) => a.amount - b.amount,
-    };
-    return [...out].sort(cmp[sort]);
-  }, [m, range, month, kind, category, activity, family, sort, since]);
-  const confirmed = rows.filter((x) => x.status === 'CONFIRMED');
-  const income = confirmed.filter((x) => x.type === 'INCOME').reduce((a, x) => a + x.amount, 0);
-  const expense = confirmed.filter((x) => x.type === 'EXPENSE').reduce((a, x) => a + x.amount, 0);
-  const filtered = range !== 'all' || kind !== 'all' || !!category || !!activity || !!family;
-  return { range, setRange, month, setMonth, months, kind, setKind, category, setCategory, categories, activity, setActivity, activities, family, setFamily, families, sort, setSort, rows, income, expense, filtered };
-}
-
-function MovementFilters({ f }: { f: ReturnType<typeof useMovementFilters> }) {
-  const kinds: [MovementKind, string][] = [
-    ['all', 'Todos'],
-    ['INCOME', 'Ingresos'],
-    ['EXPENSE', 'Egresos'],
-  ];
-  const periodValue = f.range === 'month' ? f.month : f.range;
-  return (
-    <div className="mt-gutter-md flex flex-col md:flex-row md:flex-wrap md:items-center gap-gutter-sm">
-      <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-1 p-1 rounded-full bg-surface-container-low border border-outline-variant/60 w-fit">
-        {kinds.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={f.kind === k}
-            onClick={() => f.setKind(k)}
-            className={`px-3 py-1.5 rounded-full text-label-sm transition-colors duration-[120ms] ${f.kind === k ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <select
-        aria-label="Filtrar por fecha"
-        value={periodValue}
-        onChange={(e) => {
-          const v = e.target.value;
-          if (v === 'all' || v === '30d') {
-            f.setRange(v);
-            f.setMonth('');
-          } else {
-            f.setRange('month');
-            f.setMonth(v);
-          }
-        }}
-        className={`${inputClass} md:w-52`}
-      >
-        <option value="all">Todo el período</option>
-        <option value="30d">Últimos 30 días</option>
-        {f.months.map((ym) => (
-          <option key={ym} value={ym}>{monthLabel(ym)}</option>
-        ))}
-      </select>
-      <select aria-label="Filtrar por categoría" value={f.category} onChange={(e) => f.setCategory(e.target.value)} className={`${inputClass} md:w-52`}>
-        <option value="">Todas las categorías</option>
-        {f.categories.map((c) => (
-          <option key={c} value={c}>{c}</option>
-        ))}
-      </select>
-      {f.activities.length > 0 && (
-        <select aria-label="Filtrar por actividad" value={f.activity} onChange={(e) => f.setActivity(e.target.value)} className={`${inputClass} md:w-52`}>
-          <option value="">Todas las actividades</option>
-          <option value="any">Solo con actividad</option>
-          {f.activities.map(([id, name]) => (
-            <option key={id} value={id}>{name}</option>
-          ))}
-        </select>
-      )}
-      {f.families.length > 1 && (
-        <select aria-label="Filtrar por familia" value={f.family} onChange={(e) => f.setFamily(e.target.value)} className={`${inputClass} md:w-52`}>
-          <option value="">Todas las familias</option>
-          {f.families.map(([id, name]) => (
-            <option key={id} value={id}>{name}</option>
-          ))}
-        </select>
-      )}
-      <select aria-label="Ordenar" value={f.sort} onChange={(e) => f.setSort(e.target.value as MovementSort)} className={`${inputClass} md:w-52`}>
-        <option value="date-desc">Más recientes</option>
-        <option value="date-asc">Más antiguos</option>
-        <option value="amount-desc">Monto mayor a menor</option>
-        <option value="amount-asc">Monto menor a mayor</option>
-      </select>
-    </div>
   );
 }

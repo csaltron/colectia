@@ -10,6 +10,7 @@ import {
   assertPaymentAllowed,
   assertPeriodOpen,
   computeBalance,
+  CONTRIBUTION_PAYMENT_LABEL,
   deriveContributionStatus,
   pendingAmount,
   summarizeActivityBudget,
@@ -19,11 +20,22 @@ import {
   type CreateContributionPlanInput,
   type CreateMovementInput,
   type ExemptContributionInput,
+  type ListMovementsInput,
+  type MovementSort,
+  type MovementType,
   type UpdateContributionInput,
   type UpdateActivityInput,
 } from '@colectia/domain';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+
+/** El id desempata: sin un orden total, un movimiento podría repetirse o faltar entre páginas. */
+const MOVEMENT_ORDER: Record<MovementSort, Prisma.MovementOrderByWithRelationInput[]> = {
+  'date-desc': [{ occurredOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+  'date-asc': [{ occurredOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+  'amount-desc': [{ amount: 'desc' }, { occurredOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+  'amount-asc': [{ amount: 'asc' }, { occurredOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+};
 
 @Injectable()
 export class FinanceService {
@@ -69,14 +81,25 @@ export class FinanceService {
   }
 
   /**
-   * Movimientos del período. La familia de un pago se deriva de su cuota y solo se muestra
+   * Una página de los movimientos del período. `total` y `totals` consideran todos los que cumplen
+   * el filtro, no solo la página. La familia de un pago se deriva de su cuota y solo se muestra
    * a quien ve los aportes de todas las familias (admin, tesorería, directiva); el apoderado
    * la ve solo en los pagos de su propia familia. Así nadie sabe quién pagó y quién no.
    */
-  async listMovements(periodId: string, visibleFamilies: 'all' | string[]) {
+  async listMovements(periodId: string, visibleFamilies: 'all' | string[], q: ListMovementsInput) {
+    const where = this.movementsWhere(periodId, visibleFamilies, q);
+    const [total, sums, filters] = await Promise.all([
+      this.prisma.movement.count({ where }),
+      this.prisma.movement.groupBy({ by: ['type'], where: { AND: [where, { status: 'CONFIRMED' }] }, _sum: { amount: true } }),
+      this.movementFilterOptions(periodId, visibleFamilies),
+    ]);
+    // Una página que ya no existe (p. ej. un enlace antiguo) muestra la última.
+    const page = Math.min(q.page, Math.max(1, Math.ceil(total / q.pageSize)));
     const rows = await this.prisma.movement.findMany({
-      where: { periodId },
-      orderBy: [{ occurredOn: 'desc' }, { createdAt: 'desc' }],
+      where,
+      orderBy: MOVEMENT_ORDER[q.sort],
+      skip: (page - 1) * q.pageSize,
+      take: q.pageSize,
       include: {
         category: { select: { name: true } },
         activity: { select: { id: true, name: true } },
@@ -85,11 +108,65 @@ export class FinanceService {
         contribution: { select: { familyId: true, family: { select: { id: true, displayName: true } } } },
       },
     });
-    return rows.map(({ contribution, ...m }) => {
-      const family = contribution?.family ?? null;
-      const visible = family && (visibleFamilies === 'all' || visibleFamilies.includes(family.id));
-      return { ...m, family: visible ? family : null };
-    });
+    const sumOf = (type: MovementType) => sums.find((x) => x.type === type)?._sum.amount ?? 0;
+    return {
+      items: rows.map(({ contribution, ...m }) => {
+        const family = contribution?.family ?? null;
+        const visible = family && (visibleFamilies === 'all' || visibleFamilies.includes(family.id));
+        return { ...m, family: visible ? family : null };
+      }),
+      page,
+      pageSize: q.pageSize,
+      total,
+      totals: { income: sumOf('INCOME'), expense: sumOf('EXPENSE') },
+      filters,
+    };
+  }
+
+  private movementsWhere(periodId: string, visibleFamilies: 'all' | string[], q: ListMovementsInput): Prisma.MovementWhereInput {
+    const and: Prisma.MovementWhereInput[] = [{ periodId }];
+    if (q.type) and.push({ type: q.type });
+    if (q.month) {
+      const [year, month] = q.month.split('-').map(Number);
+      and.push({ occurredOn: { gte: new Date(Date.UTC(year, month - 1, 1)), lt: new Date(Date.UTC(year, month, 1)) } });
+    }
+    if (q.since) and.push({ occurredOn: { gte: new Date(q.since) } });
+    if (q.category) {
+      const named: Prisma.MovementWhereInput = { category: { name: q.category } };
+      and.push(q.category === CONTRIBUTION_PAYMENT_LABEL ? { OR: [{ categoryId: null }, named] } : named);
+    }
+    if (q.activity) and.push({ activityId: q.activity === 'any' ? { not: null } : q.activity });
+    if (q.family) {
+      // Filtrar por una familia ajena revelaría sus pagos: para quien no la ve, no hay resultados.
+      const allowed = visibleFamilies === 'all' || visibleFamilies.includes(q.family);
+      and.push({ contribution: { familyId: { in: allowed ? [q.family] : [] } } });
+    }
+    return { AND: and };
+  }
+
+  /** Opciones de los filtros: solo valores con movimientos en el período, sin importar el filtro activo. */
+  private async movementFilterOptions(periodId: string, visibleFamilies: 'all' | string[]) {
+    const [dates, uncategorized, categories, activities, families] = await Promise.all([
+      this.prisma.movement.groupBy({ by: ['occurredOn'], where: { periodId } }),
+      this.prisma.movement.findFirst({ where: { periodId, categoryId: null }, select: { id: true } }),
+      this.prisma.category.findMany({ where: { movements: { some: { periodId } } }, select: { name: true } }),
+      this.prisma.activity.findMany({ where: { movements: { some: { periodId } } }, select: { id: true, name: true } }),
+      this.prisma.family.findMany({
+        where: {
+          contributions: { some: { payments: { some: { periodId } } } },
+          ...(visibleFamilies === 'all' ? {} : { id: { in: visibleFamilies } }),
+        },
+        select: { id: true, displayName: true },
+      }),
+    ]);
+    const names = categories.map((c) => c.name);
+    if (uncategorized) names.push(CONTRIBUTION_PAYMENT_LABEL);
+    return {
+      months: [...new Set(dates.map((d) => d.occurredOn.toISOString().slice(0, 7)))].sort().reverse(),
+      categories: [...new Set(names)].sort((a, b) => a.localeCompare(b, 'es')),
+      activities: activities.sort((a, b) => a.name.localeCompare(b.name, 'es')),
+      families: families.sort((a, b) => a.displayName.localeCompare(b.displayName, 'es')),
+    };
   }
 
   async createMovement(groupId: string, actorId: string, input: CreateMovementInput) {

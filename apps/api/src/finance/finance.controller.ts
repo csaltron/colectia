@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
   addPlanFamiliesSchema,
@@ -9,6 +9,7 @@ import {
   createContributionPlanSchema,
   createMovementSchema,
   exemptContributionSchema,
+  listMovementsSchema,
   updateContributionSchema,
   voidContributionSchema,
   updateActivitySchema,
@@ -35,10 +36,16 @@ export class FinanceController {
   }
 
   @Get('periods/:periodId/movements')
-  async movements(@CurrentUser() user: AuthUser, @Param('groupId') groupId: string, @Param('periodId') periodId: string) {
+  async movements(
+    @CurrentUser() user: AuthUser,
+    @Param('groupId') groupId: string,
+    @Param('periodId') periodId: string,
+    @Query() query: unknown,
+  ) {
     const access = await this.access.require(user.id, groupId, Permission.MOVEMENTS_READ);
     await this.finance.getPeriod(groupId, periodId);
-    return this.finance.listMovements(periodId, can(access.roles, Permission.CONTRIBUTIONS_READ_ALL) ? 'all' : access.familyIds);
+    const visibleFamilies = can(access.roles, Permission.CONTRIBUTIONS_READ_ALL) ? 'all' : access.familyIds;
+    return this.finance.listMovements(periodId, visibleFamilies, parseBody(listMovementsSchema, query));
   }
 
   @Post('movements')
