@@ -67,9 +67,9 @@ describe('Cobranza (e2e)', () => {
         .send({ periodId: s.periodId, type: 'INCOME', amount: 10_000, occurredOn: `${year}-03-10`, description: 'Transferencia', contributionId: c.id }).expect(201);
     }
     type Row = { contributionId: string | null; family: { displayName: string } | null };
-    const staff = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.tCookie).expect(200)).body as Row[];
+    const staff = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.tCookie).expect(200)).body.items as Row[];
     expect(staff.map((m) => m.family?.displayName).sort()).toEqual(['Familia Dos', 'Familia Uno']);
-    const guardian = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.gCookie).expect(200)).body as Row[];
+    const guardian = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.gCookie).expect(200)).body.items as Row[];
     expect(guardian.find((m) => m.contributionId === s.own.id)?.family?.displayName).toBe('Familia Uno');
     expect(guardian.find((m) => m.contributionId === s.other.id)?.family).toBeNull();
   });
@@ -153,7 +153,7 @@ describe('Cobranza (e2e)', () => {
     expect(summary.balance).toBe(10_000);
     const own = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/contributions`).set('Cookie', s.gCookie)).body;
     expect(own[0].status).toBe('PAID');
-    const movements = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.tCookie)).body;
+    const movements = (await http().get(`/groups/${s.groupId}/periods/${s.periodId}/movements`).set('Cookie', s.tCookie)).body.items;
     expect(movements[0]).toMatchObject({ id: ok.movementId, paymentReport: { id: second.id }, receipts: [] });
 
     // Lista: el apoderado ve los suyos; el comprobante lo ven tesorería y su familia, no otras.

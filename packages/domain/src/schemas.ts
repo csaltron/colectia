@@ -28,6 +28,30 @@ export const createContributionPlanSchema = z.object({
 });
 export type CreateContributionPlanInput = z.infer<typeof createContributionPlanSchema>;
 
+/** Categoría con que se muestran los pagos de cuotas, que no llevan categoría propia. */
+export const CONTRIBUTION_PAYMENT_LABEL = 'Pago de aporte';
+export const MOVEMENTS_PAGE_SIZE = 25;
+export const MOVEMENT_SORTS = ['date-desc', 'date-asc', 'amount-desc', 'amount-asc'] as const;
+export type MovementSort = (typeof MOVEMENT_SORTS)[number];
+
+/** Página, filtros y orden de la lista de movimientos. Llega como query string. */
+export const listMovementsSchema = z.object({
+  page: z.coerce.number().int().min(1).max(100_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(MOVEMENTS_PAGE_SIZE),
+  sort: z.enum(MOVEMENT_SORTS).default('date-desc'),
+  type: z.enum(MovementType).optional(),
+  /** Mes "AAAA-MM". */
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+  /** Desde esta fecha, inclusive. */
+  since: isoDate.optional(),
+  /** Nombre visible de la categoría; CONTRIBUTION_PAYMENT_LABEL para los pagos de cuotas. */
+  category: z.string().min(1).max(120).optional(),
+  /** Id de una actividad, o "any" para cualquier movimiento con actividad. */
+  activity: z.string().min(1).max(40).optional(),
+  family: z.string().min(1).max(40).optional(),
+});
+export type ListMovementsInput = z.infer<typeof listMovementsSchema>;
+
 /** Sumar familias a un cobro ya creado (p. ej. una familia que llegó después). */
 export const addPlanFamiliesSchema = z.object({
   familyIds: z.array(z.string().min(1)).min(1).max(200),
@@ -98,8 +122,14 @@ export const inviteMemberSchema = z.object({
 });
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 
-/** Versión vigente de la política de privacidad. Cambiarla obliga a pedir consentimiento de nuevo. */
-export const PRIVACY_POLICY_VERSION = '2026-12-borrador';
+/**
+ * Versión vigente de la política de privacidad (apps/web/content/legal/privacidad.md). Se guarda con
+ * cada consentimiento al aceptar una invitación. Cambiarla no vuelve a pedirlo a quien ya aceptó.
+ */
+export const PRIVACY_POLICY_VERSION = '2026-12-28-borrador';
+
+/** Versión vigente de los términos de uso (apps/web/content/legal/terminos.md). Su aceptación aún no se registra. */
+export const TERMS_VERSION = '2026-12-28-borrador';
 
 export const createGroupSchema = z.object({
   schoolName: z.string().trim().min(2).max(120),

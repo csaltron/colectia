@@ -2,9 +2,14 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Prisma, PrismaClient } from '../generated/prisma/client.js';
 
-/** Fallo de serialización de Postgres (40001), que Prisma reporta como P2034. */
+/**
+ * Fallo de serialización de Postgres (40001). Prisma lo reporta como P2034 si ocurre en una
+ * consulta, pero si Postgres lo detecta en el COMMIT deja pasar el error del adaptador sin convertir.
+ */
 export function isSerializationFailure(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2034';
+  if (e instanceof Prisma.PrismaClientKnownRequestError) return e.code === 'P2034';
+  if (!(e instanceof Error) || e.name !== 'DriverAdapterError') return false;
+  return (e.cause as { kind?: string } | undefined)?.kind === 'TransactionWriteConflict';
 }
 
 @Injectable()
