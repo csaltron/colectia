@@ -88,7 +88,7 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     const plans = (await http().get(`/groups/${groupId}/periods/${periodId}/contribution-plans`).set('Cookie', t).expect(200)).body;
     expect(plans[0]).toMatchObject({ active: 8, families: 3 });
 
-    const log = await prisma.auditLog.findFirst({ where: { groupId, action: 'plan.addFamilies' } });
+    const log = await prisma.auditLog.findFirst({ where: { groupId, action: 'plan.addFamilies' }, orderBy: { createdAt: 'asc' } });
     expect(log?.after).toMatchObject({ concept: 'Cuota mensual', families: ['Familia Nueva'], generated: 2 });
 
     // El apoderado no puede sumar familias.
