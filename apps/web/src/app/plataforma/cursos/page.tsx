@@ -70,7 +70,7 @@ export default function PlataformaCursosPage() {
               <p className="p-gutter-md text-body-md text-on-surface-variant">Sin resultados.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[960px]">
+                <table className="stack-table w-full md:min-w-[960px]">
                   <thead className="bg-surface-container-low">
                     <tr>
                       <th className={`${th} min-w-48`}>Curso</th>
@@ -85,14 +85,14 @@ export default function PlataformaCursosPage() {
                   <tbody className="divide-y divide-outline-variant/40">
                     {shown?.map((g) => (
                       <tr key={g.id} className="hover:bg-surface-container-lowest">
-                        <td className={td}>
+                        <td className={`${td} stack-full`}>
                           <p className="text-label-lg text-on-surface">{g.name}</p>
                           <p className="text-label-sm font-normal text-on-surface-variant">{g.school}{g.commune ? `, ${g.commune}` : ''}</p>
                           <button type="button" onClick={() => copy(g.id)} className="mt-1 text-label-sm font-normal text-primary hover:underline">
                             {copied === g.id ? 'Id copiado' : 'Copiar id'}
                           </button>
                         </td>
-                        <td className={td}>
+                        <td data-label="Administración" className={`${td} stack-full`}>
                           {g.admins.length === 0 ? (
                             <Badge tone="error">Sin administrador</Badge>
                           ) : (
@@ -108,20 +108,20 @@ export default function PlataformaCursosPage() {
                             </div>
                           )}
                         </td>
-                        <td className={td}>
+                        <td data-label="Correo" className={`${td} stack-full`}>
                           {g.admins.length === 0 ? (
                             <span className="text-on-surface-variant">—</span>
                           ) : (
                             <div className="flex flex-col gap-1">
                               {g.admins.map((a) => (
-                                <span key={a.email} className="text-body-md text-on-surface-variant whitespace-nowrap">{a.email}</span>
+                                <span key={a.email} className="text-body-md text-on-surface-variant md:whitespace-nowrap">{a.email}</span>
                               ))}
                             </div>
                           )}
                         </td>
-                        <td className={`${td} text-right tabular-nums`}>{g.families}</td>
-                        <td className={`${td} text-right tabular-nums`}>{g.members}</td>
-                        <td className={td}>
+                        <td data-label="Familias" className={`${td} text-right tabular-nums`}>{g.families}</td>
+                        <td data-label="Miembros" className={`${td} text-right tabular-nums`}>{g.members}</td>
+                        <td data-label="Período" className={td}>
                           {g.period ? (
                             <>
                               {g.period.year} {g.period.status === 'CLOSED' && <Badge tone="neutral">Cerrado</Badge>}
@@ -130,7 +130,7 @@ export default function PlataformaCursosPage() {
                             <span className="text-on-surface-variant">—</span>
                           )}
                         </td>
-                        <td className={td}>
+                        <td data-label="Creado" className={`${td} stack-full`}>
                           <p>{fecha(g.createdAt)}</p>
                           {g.creator && <p className="text-label-sm font-normal text-on-surface-variant" title={g.creator.email}>por {persona(g.creator)}</p>}
                         </td>

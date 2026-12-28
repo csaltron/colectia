@@ -128,7 +128,7 @@ export function MovementsCard({
       </header>
       {error && <div className="px-gutter-lg pb-gutter-md"><Notice tone="error">{error}</Notice></div>}
       <div className="relative overflow-x-auto">
-        <table className={`w-full transition-opacity duration-[120ms] ${loading && data ? 'opacity-60' : ''}`} aria-busy={loading}>
+        <table className={`stack-table w-full transition-opacity duration-[120ms] ${loading && data ? 'opacity-60' : ''}`} aria-busy={loading}>
           <thead className="bg-surface-container-low border-y border-outline-variant/60">
             <tr>
               <th className={th}>Fecha</th>
@@ -155,8 +155,8 @@ export function MovementsCard({
               const color = voided ? 'text-on-surface-variant line-through' : x.type === 'INCOME' ? 'text-secondary' : 'text-error';
               return (
                 <tr key={x.id} className={`border-b border-outline-variant/40 last:border-0 ${voided ? 'bg-surface-container-low/60' : ''}`}>
-                  <td className={`${td} text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
-                  <td className={`${td} text-on-surface`}>
+                  <td data-label="Fecha" className={`${td} order-1 md:order-none text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
+                  <td className={`${td} stack-title text-on-surface`}>
                     <span className={voided ? 'line-through text-on-surface-variant' : ''}>{x.description}</span>
                     {x.family && <span className="block text-label-sm font-normal text-on-surface-variant">{x.family.displayName}</span>}
                     {x.activity && (
@@ -174,15 +174,15 @@ export function MovementsCard({
                       </span>
                     )}
                   </td>
-                  <td className={`${td} text-on-surface-variant`}>{x.category?.name ?? CONTRIBUTION_PAYMENT_LABEL}</td>
-                  <td className={td}>
+                  <td data-label="Categoría" className={`${td} stack-title order-1 md:order-none text-on-surface-variant`}>{x.category?.name ?? CONTRIBUTION_PAYMENT_LABEL}</td>
+                  <td className={`${td} stack-title order-2 md:order-none`}>
                     <Receipts groupId={groupId} movement={x} canUpload={canWrite && !voided} canSeeInformed={canWrite} onChange={onChange} />
                   </td>
-                  <td className={`${td} text-right tabular-nums whitespace-nowrap ${color}`}>
+                  <td className={`${td} stack-end text-right tabular-nums whitespace-nowrap ${color}`}>
                     {x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}
                   </td>
                   {canWrite && (
-                    <td className={`${td} text-right`}>
+                    <td className={`${td} stack-end order-2 md:order-none text-right`}>
                       {!voided && <button onClick={() => onVoid(x)} className={`${buttonGhost} text-error!`}>Anular</button>}
                     </td>
                   )}
