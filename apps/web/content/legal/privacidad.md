@@ -4,7 +4,7 @@ Esta política explica qué datos personales guarda Colectia, para qué los usa,
 
 El responsable de los datos de Colectia es [PENDIENTE: razón social, RUT, domicilio y representante legal de la empresa, por constituir].
 
-Para cualquier consulta o solicitud sobre tus datos escribe a [PENDIENTE: correo de contacto].
+Para cualquier consulta o solicitud sobre tus datos escribe a contacto@colectia.cl.
 
 La directiva de cada curso decide qué información registra en Colectia, a quién invita y qué rol le da. Colectia guarda y muestra esa información para que el curso lleve sus finanzas, y no la usa para otros fines.
 
@@ -55,10 +55,11 @@ También podemos entregar datos cuando una ley o un tribunal lo ordene.
 
 ## 7. Proveedores y lugar donde se guardan
 
-Dos proveedores tratan datos por encargo de Colectia:
+Estos proveedores tratan datos por encargo de Colectia:
 
 - Google Cloud aloja la aplicación, la base de datos y los comprobantes. La base de datos y los comprobantes se guardan en Santiago de Chile. Los registros técnicos pueden quedar en otras ubicaciones de Google.
 - Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días.
+- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, fuera de Chile.
 
 Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
 

@@ -2,7 +2,7 @@ Estos términos regulan el uso de Colectia. Al crear una cuenta o aceptar una in
 
 ## 1. Quién ofrece Colectia
 
-Colectia es un servicio de [PENDIENTE: razón social, RUT, domicilio y representante legal de la empresa, por constituir]. Contacto: [PENDIENTE: correo de contacto].
+Colectia es un servicio de [PENDIENTE: razón social, RUT, domicilio y representante legal de la empresa, por constituir]. Contacto: contacto@colectia.cl.
 
 ## 2. Qué es Colectia
 
