@@ -32,12 +32,13 @@ export function AuthFooter({ bordered = false }: { bordered?: boolean }) {
   );
 }
 
-export function LegalNote({ action }: { action: string }) {
+/** Informa; la aceptación se pide y se guarda después de entrar, en /autorizacion. */
+export function LegalNote() {
   return (
     <p className="text-label-sm font-normal text-on-surface-variant text-pretty">
-      Al {action} aceptas los{' '}
-      <Link href="/terminos" className="text-primary hover:underline">Términos de uso</Link> y el tratamiento de tus datos según la{' '}
-      <Link href="/privacidad" className="text-primary hover:underline">Política de privacidad</Link> de Colectia.
+      La primera vez que entres te pediremos aceptar los{' '}
+      <Link href="/terminos" className="text-primary hover:underline">Términos de uso</Link> y autorizar el tratamiento de tus datos según la{' '}
+      <Link href="/privacidad" className="text-primary hover:underline">Política de privacidad</Link>.
     </p>
   );
 }

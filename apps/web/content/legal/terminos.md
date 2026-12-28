@@ -1,4 +1,4 @@
-Estos términos regulan el uso de Colectia. Al crear una cuenta o aceptar una invitación, los aceptas junto con la [política de privacidad](/privacidad).
+Estos términos regulan el uso de Colectia. Los aceptas la primera vez que entras a tu cuenta o al aceptar una invitación. En el mismo paso, y por separado, autorizas el tratamiento de tus datos según la [política de privacidad](/privacidad).
 
 ## 1. Quién ofrece Colectia
 

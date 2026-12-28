@@ -1,8 +1,9 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
-import { readUserPreferences, type UserPreferences } from '@colectia/domain';
+import { readUserPreferences, type LegalAcceptance, type UserPreferences } from '@colectia/domain';
 import { Mailer } from '../mail/mailer.js';
 import { loginEmail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { acceptedVersionsSelect, recordLegalAcceptance } from './legal.js';
 import { hashToken, newToken } from './tokens.js';
 
 const LOGIN_TTL_MS = 15 * 60 * 1000;
@@ -79,10 +80,14 @@ export class AuthService {
     if (!sessionToken) return null;
     const session = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(sessionToken) },
-      include: { user: true },
+      include: { user: { include: acceptedVersionsSelect } },
     });
     if (!session || session.expiresAt < new Date()) return null;
     return session.user;
+  }
+
+  async acceptLegal(userId: string, accepted: LegalAcceptance): Promise<void> {
+    await this.prisma.$transaction((tx) => recordLegalAcceptance(tx, userId, accepted));
   }
 
   async updateName(userId: string, name: string) {

@@ -55,17 +55,18 @@ enum ActivityStatus {
 // ---------- Identidad y acceso ----------
 
 model User {
-  id          String       @id @default(cuid())
-  email       String       @unique
-  name        String?
+  id               String            @id @default(cuid())
+  email            String            @unique
+  name             String?
   /// Preferencias de interfaz (p. ej. vista de actividades). Ver userPreferencesSchema.
-  preferences Json         @default("{}")
-  createdAt   DateTime     @default(now())
+  preferences      Json              @default("{}")
+  createdAt        DateTime          @default(now())
   /// Cuenta eliminada: la fila queda sin nombre ni correo, solo para no romper la trazabilidad.
-  deletedAt   DateTime?
-  memberships Membership[]
-  sessions    Session[]
-  consents    Consent[]
+  deletedAt        DateTime?
+  memberships      Membership[]
+  sessions         Session[]
+  consents         Consent[]
+  termsAcceptances TermsAcceptance[]
 }
 
 /// Token de enlace mágico. Se guarda solo el hash; un solo uso.
@@ -92,6 +93,7 @@ model Session {
 }
 
 /// Prueba del consentimiento (Ley 19.628 hoy; Ley 21.719 desde el 15-10-2027).
+/// Una fila por versión aceptada; se conserva al eliminar la cuenta. Ver packages/domain/src/legal.ts.
 model Consent {
   id            String   @id @default(cuid())
   userId        String
@@ -100,6 +102,18 @@ model Consent {
   acceptedAt    DateTime @default(now())
 
   @@unique([userId, policyVersion])
+}
+
+/// Aceptación de los términos de uso. Separada de Consent: aceptar un contrato y autorizar
+/// el tratamiento de datos son actos distintos.
+model TermsAcceptance {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  termsVersion String
+  acceptedAt   DateTime @default(now())
+
+  @@unique([userId, termsVersion])
 }
 
 // ---------- Organización ----------
@@ -292,15 +306,15 @@ model Movement {
 
 /// Comprobante. El archivo vive en Cloud Storage privado; aquí solo la referencia.
 model Receipt {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   movementId   String
-  movement     Movement @relation(fields: [movementId], references: [id])
-  storageKey   String   @unique
+  movement     Movement  @relation(fields: [movementId], references: [id])
+  storageKey   String    @unique
   fileName     String
   mimeType     String
   sizeBytes    Int
   uploadedById String
-  createdAt    DateTime @default(now())
+  createdAt    DateTime  @default(now())
   /// Archivo eliminado por retirarse la familia que pagó, una vez cerrado el período. La fila queda como constancia.
   purgedAt     DateTime?
 }

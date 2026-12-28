@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module.js';
 import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal } from './legal.js';
 
 interface Row { id: string; type: string; amount: number; occurredOn: string; status: string; family: { id: string } | null }
 interface Page {
@@ -32,7 +33,7 @@ describe('Movimientos paginados (e2e)', () => {
     const token = `mov-${email}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
   const get = async (query: Record<string, string | number> = {}, cookie = staff) =>
     (await http().get(`/groups/${groupId}/periods/${periodId}/movements`).query(query).set('Cookie', cookie).expect(200)).body as Page;

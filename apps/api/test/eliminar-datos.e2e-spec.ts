@@ -10,6 +10,7 @@ import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
 import { Mailer } from '../src/mail/mailer.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal, CURRENT_LEGAL } from './legal.js';
 import { PrivacyService } from '../src/privacy/privacy.service.js';
 import { FileCleanupService } from '../src/storage/file-cleanup.service.js';
 import { ReceiptStorage } from '../src/storage/storage.js';
@@ -27,7 +28,7 @@ describe('Eliminar datos personales (e2e)', () => {
     const token = `del-${email}-${Date.now()}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
 
   /** Curso con admin, tesorero, y un apoderado de Familia Soto con un pago aprobado y su nota. */
@@ -43,7 +44,7 @@ describe('Eliminar datos personales (e2e)', () => {
     const join_ = async (email: string, role: string, familyId?: string) => {
       const inv = (await http().post(`/groups/${groupId}/invitations`).set('Cookie', a).send({ email, role, familyId }).expect(201)).body;
       const token = new URL(inv.devLink).searchParams.get('token');
-      await http().post('/invitations/accept').send({ token, name: `Nombre ${role}`, acceptPrivacy: true }).expect(201);
+      await http().post('/invitations/accept').send({ token, name: `Nombre ${role}`, accepted: CURRENT_LEGAL }).expect(201);
       return login(email);
     };
     const t = await join_(emails.treasurer, 'TREASURER');
@@ -115,6 +116,9 @@ describe('Eliminar datos personales (e2e)', () => {
     const gone = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect([gone.name, gone.email.includes(c.s), !!gone.deletedAt]).toEqual([null, false, true]);
     expect(await prisma.loginToken.count({ where: { email: c.emails.guardian } })).toBe(0);
+    // La constancia de lo que aceptó se conserva, ya sin nombre ni correo.
+    expect(await prisma.consent.count({ where: { userId: user.id } })).toBe(1);
+    expect(await prisma.termsAcceptance.count({ where: { userId: user.id } })).toBe(1);
     const g2 = await prisma.courseCreatorGrant.findUniqueOrThrow({ where: { id: grant.id } });
     expect([g2.email, g2.note, !!g2.revokedAt]).toEqual(['Correo eliminado', null, true]);
     const p2 = await prisma.platformAuditLog.findUniqueOrThrow({ where: { id: platformLog.id } });

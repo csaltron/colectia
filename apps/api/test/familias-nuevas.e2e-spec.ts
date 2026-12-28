@@ -7,6 +7,7 @@ import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
 import { Mailer } from '../src/mail/mailer.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal } from './legal.js';
 
 describe('Familias nuevas en cobros existentes (e2e)', () => {
   let app: INestApplication;
@@ -17,7 +18,7 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     const token = `fn-${email}-${Date.now()}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
 
   beforeAll(async () => {
@@ -87,7 +88,7 @@ describe('Familias nuevas en cobros existentes (e2e)', () => {
     const plans = (await http().get(`/groups/${groupId}/periods/${periodId}/contribution-plans`).set('Cookie', t).expect(200)).body;
     expect(plans[0]).toMatchObject({ active: 8, families: 3 });
 
-    const log = await prisma.auditLog.findFirst({ where: { groupId, action: 'plan.addFamilies' } });
+    const log = await prisma.auditLog.findFirst({ where: { groupId, action: 'plan.addFamilies' }, orderBy: { createdAt: 'asc' } });
     expect(log?.after).toMatchObject({ concept: 'Cuota mensual', families: ['Familia Nueva'], generated: 2 });
 
     // El apoderado no puede sumar familias.

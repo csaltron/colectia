@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal } from './legal.js';
 import { GroupsService } from '../src/groups/groups.service.js';
 import { PlatformService, SUPPORT_ACTOR_ID } from '../src/platform/platform.service.js';
 
@@ -19,7 +20,7 @@ describe('Quién crea cursos (e2e)', () => {
     const token = `cc-${email}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
   const course = (n: number) => ({ schoolName: 'Colegio CC', groupName: `${n}° Básico CC`, year: 2040 });
 

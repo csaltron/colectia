@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { RoleLabel, type Role } from '@colectia/domain';
+import { LEGAL_DOCUMENT_KEYS, PRIVACY_POLICY_VERSION, RoleLabel, TERMS_VERSION, type LegalDocument, type Role } from '@colectia/domain';
 import { AuthFrame } from '@/components/auth-frame';
+import { LegalChecks } from '@/components/legal-checks';
 import { buttonPrimary, Field, inputClass, Notice } from '@/components/ui';
 import { api } from '@/lib/api';
 
@@ -21,7 +21,7 @@ function Accept() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(token ? null : 'Enlace incompleto.');
   const [name, setName] = useState('');
-  const [agree, setAgree] = useState(false);
+  const [checked, setChecked] = useState<LegalDocument[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -34,7 +34,7 @@ function Accept() {
     setBusy(true);
     setError(null);
     try {
-      await api('/invitations/accept', { method: 'POST', body: JSON.stringify({ token, name, acceptPrivacy: agree }) });
+      await api('/invitations/accept', { method: 'POST', body: JSON.stringify({ token, name, accepted: { privacy: PRIVACY_POLICY_VERSION, terms: TERMS_VERSION } }) });
       router.replace('/cursos');
     } catch (err) {
       setError((err as Error).message);
@@ -52,17 +52,9 @@ function Accept() {
       <Field label="Tu nombre">
         <input required minLength={2} placeholder="María Soto" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
       </Field>
-      <label className="flex items-start gap-gutter-sm text-body-md text-on-surface">
-        <input type="checkbox" required checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 accent-primary" />
-        <span>
-          Acepto los{' '}
-          <Link href="/terminos" target="_blank" className="text-primary underline">términos de uso</Link> y la{' '}
-          <Link href="/privacidad" target="_blank" className="text-primary underline">política de privacidad</Link>{' '}
-          y autorizo el tratamiento de mis datos para la gestión financiera del curso.
-        </span>
-      </label>
+      <LegalChecks documents={LEGAL_DOCUMENT_KEYS} checked={checked} onChange={setChecked} />
       {error && <Notice tone="error">{error}</Notice>}
-      <button disabled={busy || !agree} className={`${buttonPrimary} w-full`}>{busy ? 'Uniéndote…' : 'Unirme al curso'}</button>
+      <button disabled={busy || checked.length < LEGAL_DOCUMENT_KEYS.length} className={`${buttonPrimary} w-full`}>{busy ? 'Uniéndote…' : 'Unirme al curso'}</button>
     </form>
   );
 }

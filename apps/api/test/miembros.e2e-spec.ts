@@ -7,6 +7,7 @@ import { DomainErrorFilter } from '../src/common/domain-error.filter.js';
 import { Mailer } from '../src/mail/mailer.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashToken } from '../src/auth/tokens.js';
+import { acceptLegal, CURRENT_LEGAL } from './legal.js';
 
 describe('Miembros y familias (e2e)', () => {
   let app: INestApplication;
@@ -17,7 +18,7 @@ describe('Miembros y familias (e2e)', () => {
     const token = `mie-${email}-${Date.now()}-${Math.random()}`;
     await prisma.loginToken.create({ data: { email, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 60_000) } });
     const res = await http().post('/auth/verify').send({ token }).expect(204);
-    return (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+    return acceptLegal(app, (res.headers['set-cookie'] as unknown as string[])[0].split(';')[0]);
   }
 
   beforeAll(async () => {
@@ -127,7 +128,7 @@ describe('Miembros y familias (e2e)', () => {
     // Una invitación antigua a otra familia no mueve al apoderado al aceptarla.
     const token = `old-inv-${stamp}-xxxxxxxxxxxxxxxx`;
     await prisma.invitation.create({ data: { groupId, email: gEmail, role: 'GUARDIAN', familyId: vera.id, tokenHash: hashToken(token), invitedById: gUser.id, expiresAt: new Date(Date.now() + 60_000) } });
-    const accepted = await http().post('/invitations/accept').send({ token, name: 'Apoderado Dup', acceptPrivacy: true });
+    const accepted = await http().post('/invitations/accept').send({ token, name: 'Apoderado Dup', accepted: CURRENT_LEGAL });
     expect(accepted.status).toBe(409);
     const m = await prisma.membership.findFirstOrThrow({ where: { userId: gUser.id, groupId } });
     expect(m.familyId).toBe(rojas.id);

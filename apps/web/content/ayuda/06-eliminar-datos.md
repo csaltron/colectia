@@ -35,7 +35,7 @@ Los comprobantes respaldan la rendición, así que se conservan mientras el per�
 ## Qué se conserva
 
 - Los movimientos, montos, fechas, cuotas y cierres, para que la rendición siga cuadrando.
-- La fecha en que aceptaste la política de privacidad, sin tu nombre.
+- La fecha y versión de la política de privacidad y de los términos que aceptaste, sin tu nombre.
 - Los comprobantes de gastos que subió tesorería.
 
 Colectia no revisa el contenido de esos comprobantes ni las descripciones que escribe tesorería, salvo el nombre de la familia. Tampoco puede borrar las rendiciones que alguien ya descargó. Si ves un dato tuyo ahí, pídele a la directiva que lo corrija.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MovementType } from './movements.js';
 import { Role } from './permissions.js';
 import { familyNameSchema } from './family-name.js';
+import { fullLegalAcceptanceSchema } from './legal.js';
 
 /** Monto en CLP: entero positivo. Tope de 100 millones para atrapar errores de tipeo. */
 export const clpSchema = z.number().int().positive().max(100_000_000);
@@ -122,15 +123,6 @@ export const inviteMemberSchema = z.object({
 });
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 
-/**
- * Versión vigente de la política de privacidad (apps/web/content/legal/privacidad.md). Se guarda con
- * cada consentimiento al aceptar una invitación. Cambiarla no vuelve a pedirlo a quien ya aceptó.
- */
-export const PRIVACY_POLICY_VERSION = '2026-12-28-borrador';
-
-/** Versión vigente de los términos de uso (apps/web/content/legal/terminos.md). Su aceptación aún no se registra. */
-export const TERMS_VERSION = '2026-12-28-borrador';
-
 export const createGroupSchema = z.object({
   schoolName: z.string().trim().min(2).max(120),
   commune: z.string().trim().max(80).optional(),
@@ -180,7 +172,7 @@ export function readUserPreferences(raw: unknown): UserPreferences {
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20),
   name: z.string().trim().min(2).max(80),
-  acceptPrivacy: z.literal(true, { message: 'Debes aceptar la política de privacidad para unirte.' }),
+  accepted: fullLegalAcceptanceSchema,
 });
 
 export const ActivityStatus = { PLANNED: 'PLANNED', DONE: 'DONE', CANCELLED: 'CANCELLED' } as const;

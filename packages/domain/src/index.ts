@@ -12,3 +12,4 @@ export * from './family-name.js';
 export * from './audit.js';
 export * from './course-creation.js';
 export * from './privacy.js';
+export * from './legal.js';

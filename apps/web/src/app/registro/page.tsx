@@ -20,10 +20,10 @@ export default function RegistroPage() {
             </h1>
             <div className="max-w-md bg-surface-container-low p-gutter-lg rounded-lg border border-outline-variant flex flex-col gap-gutter-md">
               <h2 className="font-headline font-semibold text-title-md text-on-surface">Crea tu cuenta en Colectia</h2>
-              <MagicLinkForm withName submitLabel="Aceptar y unirse" />
+              <MagicLinkForm withName submitLabel="Crear cuenta" />
             </div>
             <div className="max-w-md">
-              <LegalNote action="unirte o iniciar sesión" />
+              <LegalNote />
             </div>
             <p className="text-body-md text-on-surface">
               ¿Ya formas parte de un curso en Colectia?

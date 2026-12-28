@@ -1,6 +1,7 @@
 import { ConflictException, GoneException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { familyKey, parseFamilyImport, PRIVACY_POLICY_VERSION, type CreateGroupInput, type Role } from '@colectia/domain';
+import { familyKey, parseFamilyImport, type CreateGroupInput, type LegalAcceptance, type Role } from '@colectia/domain';
 import { readTable } from './family-import.js';
+import { recordLegalAcceptance } from '../auth/legal.js';
 import { hashToken, newToken } from '../auth/tokens.js';
 import { Mailer } from '../mail/mailer.js';
 import { invitationEmail } from '../mail/templates.js';
@@ -256,14 +257,14 @@ export class GroupsService {
       include: { group: { include: { school: { select: { name: true } } } } },
     });
     if (!inv || inv.acceptedAt || inv.expiresAt < new Date()) throw new GoneException('La invitación no es válida o ya fue usada.');
-    return { email: inv.email, role: inv.role, groupName: inv.group.name, schoolName: inv.group.school.name, policyVersion: PRIVACY_POLICY_VERSION };
+    return { email: inv.email, role: inv.role, groupName: inv.group.name, schoolName: inv.group.school.name };
   }
 
   /**
    * Acepta la invitación: el enlace llegó al correo invitado, así que prueba que la persona controla ese correo.
-   * Registra el consentimiento (Ley 19.628 hoy; Ley 21.719 desde el 15-10-2027) y devuelve el usuario.
+   * Registra la autorización de datos y la aceptación de los términos, y devuelve el usuario.
    */
-  async acceptInvitation(token: string, name: string) {
+  async acceptInvitation(token: string, name: string, accepted: LegalAcceptance) {
     return this.prisma.$transaction(async (tx) => {
       const inv = await tx.invitation.findUnique({ where: { tokenHash: hashToken(token) } });
       if (!inv || inv.acceptedAt || inv.expiresAt < new Date()) throw new GoneException('La invitación no es válida o ya fue usada.');
@@ -272,11 +273,7 @@ export class GroupsService {
 
       const user = await tx.user.upsert({ where: { email: inv.email }, update: {}, create: { email: inv.email, name } });
       if (!user.name) await tx.user.update({ where: { id: user.id }, data: { name } });
-      await tx.consent.upsert({
-        where: { userId_policyVersion: { userId: user.id, policyVersion: PRIVACY_POLICY_VERSION } },
-        update: {},
-        create: { userId: user.id, policyVersion: PRIVACY_POLICY_VERSION },
-      });
+      await recordLegalAcceptance(tx, user.id, accepted);
       if (inv.role === 'GUARDIAN') {
         const current = await tx.membership.findUnique({
           where: { userId_groupId_role: { userId: user.id, groupId: inv.groupId, role: 'GUARDIAN' } },
