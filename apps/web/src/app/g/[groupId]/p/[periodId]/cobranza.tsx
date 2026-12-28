@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { formatClp, PaymentReportStatusLabel, type PaymentReportStatus } from '@colectia/domain';
-import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput } from '@/components/ui';
+import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, parseClpInput, rowMeta, rowTitle } from '@/components/ui';
 import { api, API_URL, postForm } from '@/lib/api';
 
 export interface PaymentReport {
@@ -158,11 +158,12 @@ export function PaymentReportsCard({
         {visible.map((r) => (
           <li key={r.id} className="py-2.5 flex flex-wrap items-center justify-between gap-gutter-sm">
             <div className="flex flex-col">
+              <span className={`${rowTitle} text-on-surface`}>{canReview ? r.family.displayName : r.concept}</span>
               <span className="text-body-md text-on-surface">
-                {canReview && `${r.family.displayName} · `}
-                {r.concept} · <span className="tabular-nums">{formatClp(r.amount)}</span>
+                {canReview && `${r.concept} · `}
+                <span className="font-semibold tabular-nums">{formatClp(r.amount)}</span>
               </span>
-              <span className="text-label-sm font-normal text-on-surface-variant">
+              <span className={rowMeta}>
                 Pagado el {shortDate(r.paidOn)}
                 {r.note ? ` · ${r.note}` : ''}
                 {r.status === 'REJECTED' && r.rejectReason ? ` · Motivo: ${r.rejectReason}` : ''}

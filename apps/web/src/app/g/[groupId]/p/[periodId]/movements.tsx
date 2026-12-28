@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CONTRIBUTION_PAYMENT_LABEL, formatClp, type MovementSort } from '@colectia/domain';
-import { buttonGhost, buttonSecondary, Card, inputClass, Notice } from '@/components/ui';
+import { buttonGhost, buttonSecondary, Card, inputClass, Notice, rowAmount, rowMeta, rowTitle } from '@/components/ui';
 import { api, API_URL, uploadFile } from '@/lib/api';
 
 export interface Movement {
@@ -157,8 +157,8 @@ export function MovementsCard({
                 <tr key={x.id} className={`border-b border-outline-variant/40 last:border-0 ${voided ? 'bg-surface-container-low/60' : ''}`}>
                   <td data-label="Fecha" className={`${td} order-1 md:order-none text-on-surface-variant whitespace-nowrap`}>{shortDate(x.occurredOn)}</td>
                   <td className={`${td} stack-title text-on-surface`}>
-                    <span className={voided ? 'line-through text-on-surface-variant' : ''}>{x.description}</span>
-                    {x.family && <span className="block text-label-sm font-normal text-on-surface-variant">{x.family.displayName}</span>}
+                    <span className={`${rowTitle} ${voided ? 'line-through text-on-surface-variant' : ''}`}>{x.description}</span>
+                    {x.family && <span className={rowMeta}>{x.family.displayName}</span>}
                     {x.activity && (
                       <a
                         href={`/g/${groupId}/p/${periodId}/actividades`}
@@ -169,7 +169,7 @@ export function MovementsCard({
                       </a>
                     )}
                     {voided && (
-                      <span className="ml-2 inline-block px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-label-sm">
+                      <span className={`${x.family && !x.activity ? 'mt-1' : 'ml-2'} inline-block px-2 py-0.5 rounded-full bg-error-container text-on-error-container text-label-sm`}>
                         Anulado: {x.voidReason}
                       </span>
                     )}
@@ -178,8 +178,8 @@ export function MovementsCard({
                   <td className={`${td} stack-title order-2 md:order-none`}>
                     <Receipts groupId={groupId} movement={x} canUpload={canWrite && !voided} canSeeInformed={canWrite} onChange={onChange} />
                   </td>
-                  <td className={`${td} stack-end text-right tabular-nums whitespace-nowrap ${color}`}>
-                    {x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}
+                  <td className={`${td} stack-end text-right ${color}`}>
+                    <span className={rowAmount}>{x.type === 'INCOME' ? '+' : '−'}{formatClp(x.amount)}</span>
                   </td>
                   {canWrite && (
                     <td className={`${td} stack-end order-2 md:order-none text-right`}>

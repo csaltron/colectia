@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/app-shell';
-import { Card, inputClass, Notice } from '@/components/ui';
+import { Card, inputClass, Notice, rowTitle } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { Badge, Chip, fecha, persona, platformContext, td, th } from '../shared';
 
@@ -86,7 +86,7 @@ export default function PlataformaCursosPage() {
                     {shown?.map((g) => (
                       <tr key={g.id} className="hover:bg-surface-container-lowest">
                         <td className={`${td} stack-full`}>
-                          <p className="text-label-lg text-on-surface">{g.name}</p>
+                          <p className={`${rowTitle} text-on-surface`}>{g.name}</p>
                           <p className="text-label-sm font-normal text-on-surface-variant">{g.school}{g.commune ? `, ${g.commune}` : ''}</p>
                           <button type="button" onClick={() => copy(g.id)} className="mt-1 text-label-sm font-normal text-primary hover:underline">
                             {copied === g.id ? 'Id copiado' : 'Copiar id'}

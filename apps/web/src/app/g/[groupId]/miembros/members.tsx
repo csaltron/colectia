@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { normalizeFamilyName, RoleDescription, RoleLabel, type Role } from '@colectia/domain';
 import { AppShell, type ShellContext } from '@/components/app-shell';
-import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice } from '@/components/ui';
+import { buttonGhost, buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, rowMeta, rowTitle } from '@/components/ui';
 import { api, postForm } from '@/lib/api';
 import { groupLinks } from '@/components/nav';
 
@@ -217,7 +217,7 @@ function Families({ groupId, periodId, families, onChange }: { groupId: string; 
             </li>
           ) : (
             <li key={f.id} className="py-2 flex items-center justify-between gap-gutter-sm">
-              <span className={f.active ? 'text-body-md text-on-surface' : 'text-body-md text-on-surface-variant line-through'}>{f.displayName}</span>
+              <span className={f.active ? 'text-label-lg text-on-surface' : 'text-label-lg text-on-surface-variant line-through'}>{f.displayName}</span>
               {f.anonymizedAt ? (
                 <span className="shrink-0 px-2.5 text-label-sm font-normal text-on-surface-variant">Datos eliminados</span>
               ) : (
@@ -457,8 +457,8 @@ function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; on
               <tr key={m.id} className="border-b border-outline-variant/40 last:border-0">
                 <td className={`${td} stack-title`}>
                   <div className="text-on-surface">
-                    {who(m)}
-                    {m.family && <span className="text-on-surface-variant"> · {m.family.displayName}</span>}
+                    <span className={rowTitle}>{who(m)}</span>
+                    {m.family && <span className={rowMeta}>{m.family.displayName}</span>}
                   </div>
                   {m.user.name && <div className="text-label-sm font-normal text-on-surface-variant">{m.user.email}</div>}
                 </td>
@@ -472,7 +472,7 @@ function MemberList({ groupId, o, onChange }: { groupId: string; o: Overview; on
             {o.invitations.map((i) => (
               <tr key={i.id} className="border-b border-outline-variant/40 last:border-0 bg-surface-container-low/60">
                 <td className={`${td} stack-title text-on-surface-variant`}>
-                  <div className="break-all">{i.email}</div>
+                  <div className={`${rowTitle} break-all`}>{i.email}</div>
                   <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container text-label-sm whitespace-nowrap">Invitación pendiente</span>
                 </td>
                 <td className={`${td} stack-end`}>{RoleLabel[i.role]}</td>

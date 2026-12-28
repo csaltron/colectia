@@ -329,7 +329,7 @@ export function PlansDialog({ groupId, periodId, onClose, onSaved }: { groupId: 
           {plans.map((p) => (
             <li key={p.id} className="py-gutter-sm flex items-start justify-between gap-gutter-sm">
               <div className="text-body-md">
-                <p className="text-on-surface">{p.concept}</p>
+                <p className="text-label-lg text-on-surface">{p.concept}</p>
                 <p className="text-label-sm text-on-surface-variant tabular-nums">
                   {p.active > 0
                     ? `${p.active} cuotas · ${p.families} familias × ${p.dueDates} vencimiento${p.dueDates === 1 ? '' : 's'} · ${formatClp(p.amount)} c/u`

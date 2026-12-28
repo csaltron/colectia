@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from '@/components/app-shell';
-import { buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice } from '@/components/ui';
+import { buttonPrimary, buttonSecondary, Card, Dialog, Field, inputClass, Notice, rowTitle } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { Badge, fecha, platformContext, td, th } from '../shared';
 
@@ -71,7 +71,7 @@ export default function PlataformaCuentasPage() {
                     {grants.map((g) => (
                       <tr key={g.id}>
                         <td className={`${td} stack-full`}>
-                          <p className="text-label-lg text-on-surface">{g.name?.trim() || g.email}</p>
+                          <p className={`${rowTitle} text-on-surface`}>{g.name?.trim() || g.email}</p>
                           {g.name && <p className="text-label-sm font-normal text-on-surface-variant">{g.email}</p>}
                           {g.note && <p className="text-label-sm font-normal text-on-surface-variant">{g.note}</p>}
                         </td>
