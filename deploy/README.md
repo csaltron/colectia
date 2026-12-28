@@ -121,11 +121,13 @@ gcloud run jobs execute colectia-migrate --region=$REGION --wait
 
 `WEB_URL` tiene que ser la URL pública final de la web, porque con ella se arman los enlaces de los correos. En el primer despliegue usa la URL `*.run.app` de la web, y cámbiala cuando exista el dominio.
 
+`MAIL_FROM` tiene que usar el dominio verificado en el proveedor de correo. En Resend es `correo.colectia.cl`, no `colectia.cl`.
+
 ```bash
 gcloud run deploy colectia-api --image=$IMG/api:$TAG --region=$REGION \
   --service-account=$API_SA --add-cloudsql-instances=$CONN \
   --set-secrets=DATABASE_URL=database-url:latest,SMTP_PASS=smtp-pass:latest,CRON_SECRET=cron-secret:latest \
-  --set-env-vars=WEB_URL=https://app.colectia.cl,PLATFORM_ADMINS=TU_CORREO,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@colectia.cl>' \
+  --set-env-vars=WEB_URL=https://app.colectia.cl,PLATFORM_ADMINS=TU_CORREO,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@correo.colectia.cl>' \
   --no-allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
 ```
 
