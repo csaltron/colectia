@@ -2,9 +2,9 @@ Esta política explica qué datos personales guarda Colectia, para qué los usa,
 
 ## 1. Quién responde por tus datos
 
-El responsable de los datos de Colectia es [PENDIENTE: nombre completo o razón social, RUT y domicilio].
+El responsable de los datos de Colectia es [PENDIENTE: razón social, RUT, domicilio y representante legal de la empresa, por constituir].
 
-Para cualquier consulta o solicitud sobre tus datos escribe a [PENDIENTE: correo de contacto].
+Para cualquier consulta o solicitud sobre tus datos escribe a contacto@colectia.cl.
 
 La directiva de cada curso decide qué información registra en Colectia, a quién invita y qué rol le da. Colectia guarda y muestra esa información para que el curso lleve sus finanzas, y no la usa para otros fines.
 
@@ -55,10 +55,11 @@ También podemos entregar datos cuando una ley o un tribunal lo ordene.
 
 ## 7. Proveedores y lugar donde se guardan
 
-Dos proveedores tratan datos por encargo de Colectia:
+Estos proveedores tratan datos por encargo de Colectia:
 
 - Google Cloud aloja la aplicación, la base de datos y los comprobantes. La base de datos y los comprobantes se guardan en Santiago de Chile. Los registros técnicos pueden quedar en otras ubicaciones de Google.
 - Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días.
+- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, y ambos pueden tratarlo fuera de Chile.
 
 Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
 
@@ -74,7 +75,11 @@ Un dato eliminado sigue un tiempo en las copias de seguridad: los archivos, 7 d�
 
 Puedes eliminar tu cuenta desde el menú de tu avatar, o pedirlo por correo.
 
-Borramos tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y los comprobantes de los pagos que informaste, con sus notas, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+Borramos de inmediato tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y las notas y nombres de archivo de los pagos que informaste, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+
+Los comprobantes de los pagos que informaste respaldan la rendición. Por eso se conservan mientras el período está abierto y se borran cuando el curso lo cierra. Los de períodos ya cerrados se borran de inmediato. Hasta su borrado los ven las mismas personas que antes: tesorería y la administración del curso.
+
+No hay un plazo máximo: si el curso no cierra el período, esos comprobantes no se borran solos. En ese caso, escríbenos y revisaremos tu solicitud.
 
 Los comprobantes que tesorería adjuntó por su cuenta a pagos de tu familia no se borran con tu cuenta, sino al eliminar los datos de la familia.
 
@@ -93,7 +98,9 @@ Si no puedes resolverlas, escríbenos y revisaremos tu solicitud. Podemos adelan
 
 Lo hace la administración del curso cuando la familia ya no participa y no tiene cuotas pendientes ni pagos por revisar en un período abierto. También puedes pedírnoslo. La ayuda explica los pasos en [Eliminar datos](/ayuda/eliminar-datos).
 
-El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran los comprobantes de sus pagos, tanto los que informó como los que adjuntó tesorería, además de sus notas y los motivos de exención. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
+El nombre se reemplaza por «Familia retirada» y un número, también en la bitácora. Se borran de inmediato sus notas y los motivos por los que se le eximió de una cuota. Las cuotas, los montos y las fechas se conservan sin ese nombre. Las cuentas de sus apoderados no se eliminan: cada persona elimina la suya.
+
+Los comprobantes de sus pagos, tanto los que informó como los que adjuntó tesorería, siguen la regla de la sección 9: se conservan mientras el período está abierto y se borran cuando se cierra, sin plazo máximo. Hasta entonces, los que adjuntó tesorería siguen visibles para todo el curso.
 
 La eliminación no alcanza los textos que tesorería escribió a mano, las boletas de gastos ni las rendiciones ya descargadas. Si tu nombre aparece en uno de esos textos o boletas, indícanos dónde y lo revisaremos.
 
