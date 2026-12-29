@@ -548,6 +548,8 @@ interface ImportResult {
   errors: { line: number; message: string }[];
   created: number;
   invited: number;
+  /** Quedaron fuera por el tope de invitaciones. */
+  notInvited: number;
 }
 
 /** Plantilla CSV con punto y coma: Excel en español la abre en columnas. */
@@ -597,6 +599,11 @@ function ImportDialog({ groupId, onClose, onDone }: { groupId: string; onClose: 
           Se crearon {result.created} familia(s){result.invited ? ` y se enviaron ${result.invited} invitación(es)` : ''}.
           {result.errors.length ? ` ${result.errors.length} fila(s) con error no se importaron.` : ''}
         </Notice>
+        {result.notInvited > 0 && (
+          <Notice>
+            Faltan {result.notInvited} invitación(es): llegaste al máximo por ahora. Mañana importa la misma planilla y saldrán las que faltan; las familias no se repiten.
+          </Notice>
+        )}
         <div className="flex justify-end">
           <button onClick={onDone} className={buttonPrimary}>Listo</button>
         </div>

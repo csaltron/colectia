@@ -59,7 +59,7 @@ pnpm dev:web             # http://localhost:3001
 
 Abre http://localhost:3001 y pide el enlace con tu correo. No llega por mail: se imprime en la terminal de la API, donde dice «Correo para…». Dura 15 minutos y sirve una vez.
 
-Solo los correos de `PLATFORM_ADMINS` (y los que ellos habiliten en «Administrar Colectia») pueden crear cursos, igual que en producción. Si ya tenías un `apps/api/.env`, agrégale `PLATFORM_ADMINS=tu correo` y reinicia la API.
+Con `COURSE_CREATION=trial` (como en producción) cualquier cuenta crea un primer curso con 60 días de prueba. Con `list`, el valor por defecto y el de la demo, solo los correos de `PLATFORM_ADMINS` y los que ellos habiliten en «Administrar Colectia». Si ya tenías un `apps/api/.env`, agrégale `PLATFORM_ADMINS=tu correo` y reinicia la API.
 
 ## Pruebas
 

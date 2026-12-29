@@ -19,9 +19,14 @@ describe('mailerFromEnv', () => {
 
 describe('plantillas de correo', () => {
   it('escapa el nombre del curso en el HTML', () => {
-    const m = invitationEmail('x@y.cl', 'https://app/invitacion?token=t', '<b>4°A</b>', 'Colegio');
+    const m = invitationEmail('x@y.cl', 'https://app/invitacion?token=t', '<b>4°A</b>', 'Colegio', null);
     expect(m.html).toContain('&lt;b&gt;4°A&lt;/b&gt;');
     expect(m.html).not.toContain('<b>4°A</b>');
+  });
+  it('muestra quién invita, sin un nombre que traiga enlaces', () => {
+    const invite = (name: string) => invitationEmail('x@y.cl', 'https://app/i', '4°A', 'Colegio', { name, email: 'ana@y.cl' }).text;
+    expect(invite('Ana Pérez')).toContain('Ana Pérez (ana@y.cl) te invitó');
+    expect(invite('Gana en premio.com')).not.toContain('premio.com');
   });
   it('incluye el enlace en texto plano', () => {
     expect(loginEmail('x@y.cl', 'https://app/auth/verify?token=abc').text).toContain('token=abc');

@@ -1,10 +1,11 @@
 import type { ShellContext } from '@/components/app-shell';
 
 /** Navegación de «Administrar Colectia»: pantallas separadas, como el menú de un curso. */
-export function platformContext(active: 'cursos' | 'cuentas'): ShellContext {
+export function platformContext(active: 'cursos' | 'solicitudes' | 'cuentas'): ShellContext {
   return {
     links: [
       { href: '/plataforma/cursos', label: 'Cursos', active: active === 'cursos' },
+      { href: '/plataforma/solicitudes', label: 'Solicitudes', active: active === 'solicitudes' },
       { href: '/plataforma/cuentas', label: 'Cuentas habilitadas', active: active === 'cuentas' },
     ],
   };

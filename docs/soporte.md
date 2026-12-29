@@ -54,3 +54,12 @@ Un respaldo anterior trae de vuelta los datos ya eliminados. Cada eliminación d
 
 - Base de datos: hasta que rota el último respaldo que las contiene (14 copias diarias, deploy/README.md §3).
 - Comprobantes: se borran al cerrar su período (de inmediato si ya estaba cerrado) y quedan 7 días más, por la eliminación temporal (soft delete) que Cloud Storage activa por defecto en los buckets nuevos.
+
+# Soporte: abuso de la creación de cursos
+
+Con `COURSE_CREATION=trial` nadie aprueba los cursos antes. Llega un correo por cada curso creado; revísalo en «Administrar Colectia» → Cursos, donde se marcan los repetidos y las pruebas por terminar.
+
+- Para frenar la creación de cursos: cambia `COURSE_CREATION` a `list` en la API. Los cursos que ya existen no cambian.
+- Para que una cuenta no cree más: habilítala y luego quítale el permiso en Cuentas habilitadas.
+- Las invitaciones tienen un tope por curso y por cuenta (`INVITATION_LIMITS` en `packages/domain`). Las que envía soporte no cuentan.
+- Todavía no hay forma de suspender un curso desde la app.

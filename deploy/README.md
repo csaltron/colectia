@@ -127,7 +127,7 @@ gcloud run jobs execute colectia-migrate --region=$REGION --wait
 gcloud run deploy colectia-api --image=$IMG/api:$TAG --region=$REGION \
   --service-account=$API_SA --add-cloudsql-instances=$CONN \
   --set-secrets=DATABASE_URL=database-url:latest,SMTP_PASS=smtp-pass:latest,CRON_SECRET=cron-secret:latest \
-  --set-env-vars=WEB_URL=https://app.colectia.cl,PLATFORM_ADMINS=TU_CORREO,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@correo.colectia.cl>' \
+  --set-env-vars=WEB_URL=https://app.colectia.cl,PLATFORM_ADMINS=TU_CORREO,COURSE_CREATION=trial,TRUST_PROXY_HOPS=2,STORAGE_DRIVER=gcs,GCS_BUCKET=$BUCKET,MAIL_DRIVER=smtp,SMTP_HOST=smtp.proveedor.com,SMTP_PORT=465,SMTP_USER=usuario,MAIL_FROM='Colectia <no-responder@correo.colectia.cl>' \
   --no-allow-unauthenticated --min-instances=0 --max-instances=3 --memory=512Mi
 ```
 
@@ -229,7 +229,7 @@ Con el balanceador delante, la cadena de proxies hasta la API cambia. Revisa `TR
 
 ## 11. Después del primer despliegue
 
-- Entra con tu correo (el de `PLATFORM_ADMINS`) y crea el curso. Así se valida el envío del correo. Para que otra directiva cree su curso, habilítala en el menú de tu cuenta → «Administrar Colectia».
+- Entra con tu correo (el de `PLATFORM_ADMINS`) y crea el curso. Así se valida el envío del correo. Las demás directivas crean solas su primer curso, y te llega un correo por cada uno. Marca los dos cursos fundadores en el menú de tu cuenta → «Administrar Colectia» → Cursos.
 - Sube un comprobante y ábrelo, para validar el bucket.
 - Crea las alertas de la §12 y provoca un error para ver que llega el correo.
 - Haz la prueba de restauración de la §13 antes de cargar datos reales.
@@ -289,7 +289,8 @@ Hazla antes de cargar datos reales y luego una vez por trimestre. Registra cada 
 | API | `MAIL_DRIVER` | `smtp`. `console` está prohibido en producción |
 | API | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Datos del proveedor de correo |
 | API | `CRON_SECRET` | Secreto. Protege `POST /internal/reminders/run` (recordatorios diarios) |
-| API | `PLATFORM_ADMINS` | Correos separados por coma con acceso a «Administrar Colectia»: crean cursos sin tope y habilitan a otros (M-18). Si está vacío, nadie puede crear cursos |
+| API | `PLATFORM_ADMINS` | Correos separados por coma con acceso a «Administrar Colectia»: crean cursos sin tope, habilitan a otros (M-18) y reciben los avisos de cursos nuevos y solicitudes |
+| API | `COURSE_CREATION` | `trial`: cualquier cuenta crea un primer curso con 60 días de prueba. `list`: solo cuentas habilitadas. Si falta o está mal escrita, vale `list`. En la demo no se define. Para frenar un abuso, cámbiala a `list`: no afecta a los cursos que ya existen |
 | API | `LOG_FORMAT` | `json` fuerza registros JSON; `text` los apaga. Por defecto JSON en Cloud Run y texto en el resto |
 | Web | `API_INTERNAL_URL` | URL `*.run.app` de `colectia-api`. Se lee al arrancar, no al compilar |
 | Web | `API_IDENTITY_TOKEN` | `true` en Cloud Run: adjunta el token de identidad para la API privada. Apagado en Render/Vercel y en local |
