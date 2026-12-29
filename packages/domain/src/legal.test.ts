@@ -6,7 +6,7 @@ import { LEGAL_DOCUMENTS, legalAcceptanceSchema, pendingLegalDocuments, PRIVACY_
 /** Huella de cada texto publicado. Al cambiar un texto: versión nueva en legal.ts y huella nueva aquí. */
 const PUBLISHED = {
   privacy: { file: 'privacidad', version: '2026-12-28-borrador-3', sha256: '8ba5a8d3fdc601372dc88c24477174ce2306395f72a0a553b68a8211ee2b7da3' },
-  terms: { file: 'terminos', version: '2026-12-28-borrador-3', sha256: '223e89814dbad4f8b86c2ee787cfc85bc8ab1835f0e8af1f4b2c439cfacd6218' },
+  terms: { file: 'terminos', version: '2026-12-28-borrador-4', sha256: 'b493dd759b31bc195e9fcbe71ac8ee426f8884b7cee1c283bef5d2e004a44904' },
 } as const;
 
 describe('textos legales', () => {

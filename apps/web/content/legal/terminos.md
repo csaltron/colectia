@@ -66,7 +66,7 @@ Los cursos fundadores usan Colectia gratis de forma permanente. Les confirmamos 
 
 Los demás cursos tienen 60 días de prueba gratis desde que se crean. Para seguir registrando después, el curso contrata un pago anual:
 
-- El precio es por curso, no por persona. El total, con impuestos, se informa antes de crear el curso y otra vez antes de pagar. [PENDIENTE: precio]
+- El precio es de $25.000 al año por curso, con IVA incluido, sin importar cuántas personas participen. Se informa antes de crear el curso y otra vez antes de pagar.
 - La prueba no pide datos de pago ni se convierte sola en un cobro. Tampoco hay renovación automática.
 - Quien contrata a nombre del curso acepta el precio y hace el pago a Colectia por transferencia. Las demás personas del curso no le deben nada a Colectia. [PENDIENTE: definir con el abogado quién contrata por el curso]
 - Al contratar, enviamos por correo una copia de lo contratado y el documento tributario que corresponda.
