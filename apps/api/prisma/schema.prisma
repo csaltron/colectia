@@ -67,7 +67,7 @@ model User {
   sessions         Session[]
   consents         Consent[]
   termsAcceptances TermsAcceptance[]
-  courseRequests   CourseCreationRequest[]
+  planRequests     PlanRequest[]
 }
 
 /// Token de enlace mágico. Se guarda solo el hash; un solo uso.
@@ -146,6 +146,12 @@ model Group {
   /// Quién lo creó. Cuenta para el tope de cursos por cuenta (M-18). Null en cursos antiguos sin registro.
   createdById      String?
   createdAt        DateTime      @default(now())
+  /// Fin de la prueba gratis: 60 días desde que se crea (TRIAL_DAYS). Aún no limita nada; lo hará M-55.
+  /// El valor por defecto cubre a quien cree un curso sin pasar por GroupsService.
+  trialEndsAt      DateTime      @default(dbgenerated("(now() + '60 days'::interval)"))
+  /// Curso fundador: gratis siempre, no vence (M-33).
+  founder          Boolean       @default(false)
+  planRequests     PlanRequest[]
   periods          Period[]
   memberships      Membership[]
   invitations      Invitation[]
@@ -222,6 +228,7 @@ model Invitation {
   createdAt   DateTime  @default(now())
 
   @@index([groupId])
+  @@index([invitedById, createdAt])
 }
 
 // ---------- Finanzas ----------
@@ -461,25 +468,31 @@ model CourseCreatorGrant {
   @@index([email, revokedAt])
 }
 
-enum CourseRequestStatus {
+enum PlanRequestKind {
+  MORE_COURSES
+  PAID_PLAN
+}
+
+enum PlanRequestStatus {
   PENDING
   APPROVED
   REJECTED
 }
 
-/// Solicitud de una persona registrada para que Colectia le permita crear un curso.
-/// Aprobarla crea un CourseCreatorGrant. Se borra al eliminar la cuenta.
-model CourseCreationRequest {
-  id           String              @id @default(cuid())
+/// Solicitud de una persona a Colectia: crear otro curso o contratar el plan de pago de uno.
+/// Aprobar MORE_COURSES sube el tope en CourseCreatorGrant. PAID_PLAN se responde por correo y se
+/// marca APPROVED al atenderla. Se borra al eliminar la cuenta.
+model PlanRequest {
+  id           String            @id @default(cuid())
+  kind         PlanRequestKind
   userId       String
-  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  schoolName   String
-  groupName    String
-  /// Cargo en la directiva, declarado por la persona. Colectia lo verifica por fuera.
-  position     String
-  phone        String?
-  status       CourseRequestStatus @default(PENDING)
-  createdAt    DateTime            @default(now())
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Solo en PAID_PLAN.
+  groupId      String?
+  group        Group?            @relation(fields: [groupId], references: [id])
+  message      String?
+  status       PlanRequestStatus @default(PENDING)
+  createdAt    DateTime          @default(now())
   reviewedAt   DateTime?
   reviewedById String?
 

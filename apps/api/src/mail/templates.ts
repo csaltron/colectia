@@ -1,3 +1,4 @@
+import { hasLink } from '@colectia/domain';
 import type { MailMessage } from './mailer.js';
 
 const escape = (s: string) =>
@@ -23,13 +24,23 @@ export function loginEmail(to: string, link: string): MailMessage {
   };
 }
 
-export function invitationEmail(to: string, link: string, groupName: string, schoolName: string): MailMessage {
+/** Quién invita, para que la persona pueda reconocerlo. El correo está comprobado; el nombre lo escribió esa cuenta. */
+export function inviterLabel(inviter: { name: string | null; email: string }): string {
+  const name = inviter.name?.trim();
+  return name && !hasLink(name) ? `${name} (${inviter.email})` : inviter.email;
+}
+
+/** `inviter` es null si invita el soporte de Colectia. */
+export function invitationEmail(to: string, link: string, groupName: string, schoolName: string, inviter: { name: string | null; email: string } | null): MailMessage {
   const where = `${groupName} · ${schoolName}`;
+  const who = inviter ? inviterLabel(inviter) : 'El equipo de Colectia';
+  const detail = `${who} te invitó a ver las finanzas de ${where} en Colectia.`;
+  const caution = inviter ? 'Si no conoces a esa persona, no aceptes la invitación.' : '';
   return {
     to,
     subject: `Te invitaron a ${groupName} en Colectia`,
-    text: `Te invitaron a ver las finanzas de ${where} en Colectia.\nAcepta aquí (vale 14 días):\n${link}`,
-    html: layout(`Te invitaron a ${groupName}`, `Te invitaron a ver las finanzas de ${escape(where)} en Colectia. La invitación vale 14 días.`, {
+    text: [detail, caution, `Acepta aquí (vale 14 días):\n${link}`].filter(Boolean).join('\n'),
+    html: layout(`Te invitaron a ${groupName}`, escape(`${detail} La invitación vale 14 días. ${caution}`.trim()), {
       label: 'Aceptar invitación',
       href: link,
     }),
@@ -86,24 +97,25 @@ export function accountDeletedEmail(to: string, link: string): MailMessage {
   };
 }
 
-/** Aviso a la administración de Colectia. Sin nombre, correo ni teléfono de la persona: esos datos se ven en la app. */
-export function courseRequestEmail(to: string, input: { groupName: string; schoolName: string; link: string }): MailMessage {
-  const detail = `Alguien quiere crear ${input.groupName} · ${input.schoolName} en Colectia.`;
+/**
+ * Avisos a la administración de Colectia. Llevan solo el curso: quién es y qué escribió se ven en
+ * la app, para no sacar datos personales por correo.
+ */
+export function platformNoticeEmail(to: string, input: { title: string; detail: string; link: string }): MailMessage {
   return {
     to,
-    subject: 'Nueva solicitud para crear un curso',
-    text: `${detail}\n\nRevísala aquí: ${input.link}`,
-    html: layout('Nueva solicitud para crear un curso', escape(detail), { label: 'Revisar solicitud', href: input.link }),
+    subject: input.title,
+    text: `${input.detail}\n\n${input.link}`,
+    html: layout(input.title, escape(input.detail), { label: 'Ver en Colectia', href: input.link }),
   };
 }
 
 /** Respuesta a quien pidió crear un curso. */
-export function courseRequestReviewedEmail(to: string, input: { approved: boolean; groupName: string; schoolName: string; link: string }): MailMessage {
-  const where = `${input.groupName} · ${input.schoolName}`;
+export function moreCoursesReviewedEmail(to: string, input: { approved: boolean; link: string }): MailMessage {
   const title = input.approved ? 'Ya puedes crear tu curso' : 'No aprobamos tu solicitud';
   const detail = input.approved
-    ? `Aprobamos tu solicitud para ${where}. Entra a Colectia con este mismo correo y toca «+ Crear curso».`
-    : `Revisamos tu solicitud para crear ${where} y no la aprobamos. Si crees que es un error, escribe a contacto@colectia.cl.`;
+    ? 'Aprobamos tu solicitud. Entra a Colectia con este mismo correo y toca «+ Crear curso».'
+    : 'Revisamos tu solicitud para crear un curso y no la aprobamos. Si crees que es un error, escribe a contacto@colectia.cl.';
   return {
     to,
     subject: `${title} · Colectia`,
