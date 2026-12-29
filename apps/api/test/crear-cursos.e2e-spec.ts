@@ -25,7 +25,7 @@ describe('Quién crea cursos (e2e)', () => {
   const course = (n: number) => ({ schoolName: 'Colegio CC', groupName: `${n}° Básico CC`, year: 2040 });
 
   beforeAll(async () => {
-    process.env.COURSE_CREATION_OPEN = 'false';
+    process.env.COURSE_CREATION = 'list';
     process.env.PLATFORM_ADMINS = ` ${admin.toUpperCase()} , otro@e2e.cl`;
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();

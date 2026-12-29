@@ -16,7 +16,9 @@ Colectia no representa al colegio ni al centro de padres, y no depende de ellos.
 
 Debes ser mayor de 18 años. Cada cuenta es personal y se accede con un enlace enviado a tu correo, así que cuida el acceso a ese correo y no compartas los enlaces. Si crees que alguien entró a tu cuenta, avísanos.
 
-Por ahora solo pueden crear cursos las cuentas habilitadas por Colectia. A un curso existente se entra con invitación.
+Cualquier persona con cuenta puede crear un primer curso, con la prueba gratis de la sección 8. Al crearlo, declaras que la directiva del curso te autorizó. A un curso existente se entra con invitación.
+
+Para crear más cursos o contratar el plan de pago, pídelo en la aplicación y te responderemos por correo. Para evitar abusos, limitamos cuántas invitaciones se pueden enviar y podemos quitar a una cuenta el permiso para crear cursos.
 
 ## 4. Responsabilidades de cada parte
 
@@ -53,6 +55,7 @@ Las diferencias sobre cuotas, gastos o devoluciones se resuelven dentro del curs
 - Registrar información falsa o subir comprobantes adulterados.
 - Subir datos de estudiantes, información de salud u otros datos que el curso no necesita.
 - Publicar o usar fuera del curso información de otras familias.
+- Crear un curso sin autorización de su directiva, hacerse pasar por ella o abrir varias cuentas para repetir la prueba gratis.
 - Entrar a cuentas o cursos ajenos, o intentar vulnerar el servicio.
 - Usar Colectia para enviar mensajes no solicitados o para cobrar algo ajeno al curso.
 

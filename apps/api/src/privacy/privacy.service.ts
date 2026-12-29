@@ -96,6 +96,8 @@ export class PrivacyService {
       const isEmail = { equals: user.email, mode: 'insensitive' as const };
       await tx.invitation.updateMany({ where: { email: isEmail, acceptedAt: null, expiresAt: { gt: now } }, data: { expiresAt: now } });
       await tx.invitation.updateMany({ where: { email: isEmail }, data: { email: DELETED_EMAIL_LABEL } });
+      // Antes que los permisos: si se está aprobando a la vez, espera a que termine y borra también ese permiso.
+      await tx.planRequest.deleteMany({ where: { userId } });
       await tx.courseCreatorGrant.updateMany({ where: { email: isEmail, revokedAt: null }, data: { revokedAt: now } });
       await tx.courseCreatorGrant.updateMany({ where: { email: isEmail }, data: { email: DELETED_EMAIL_LABEL, note: null } });
       await tx.loginToken.deleteMany({ where: { email: isEmail } });

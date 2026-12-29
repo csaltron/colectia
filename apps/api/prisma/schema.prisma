@@ -67,6 +67,7 @@ model User {
   sessions         Session[]
   consents         Consent[]
   termsAcceptances TermsAcceptance[]
+  planRequests     PlanRequest[]
 }
 
 /// Token de enlace mágico. Se guarda solo el hash; un solo uso.
@@ -145,6 +146,12 @@ model Group {
   /// Quién lo creó. Cuenta para el tope de cursos por cuenta (M-18). Null en cursos antiguos sin registro.
   createdById      String?
   createdAt        DateTime      @default(now())
+  /// Fin de la prueba gratis: 60 días desde que se crea (TRIAL_DAYS). Aún no limita nada; lo hará M-55.
+  /// El valor por defecto cubre a quien cree un curso sin pasar por GroupsService.
+  trialEndsAt      DateTime      @default(dbgenerated("(now() + '60 days'::interval)"))
+  /// Curso fundador: gratis siempre, no vence (M-33).
+  founder          Boolean       @default(false)
+  planRequests     PlanRequest[]
   periods          Period[]
   memberships      Membership[]
   invitations      Invitation[]
@@ -221,6 +228,7 @@ model Invitation {
   createdAt   DateTime  @default(now())
 
   @@index([groupId])
+  @@index([invitedById, createdAt])
 }
 
 // ---------- Finanzas ----------
@@ -458,6 +466,38 @@ model CourseCreatorGrant {
   revokedAt   DateTime?
 
   @@index([email, revokedAt])
+}
+
+enum PlanRequestKind {
+  MORE_COURSES
+  PAID_PLAN
+}
+
+enum PlanRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Solicitud de una persona a Colectia: crear otro curso o contratar el plan de pago de uno.
+/// Aprobar MORE_COURSES sube el tope en CourseCreatorGrant. PAID_PLAN se responde por correo y se
+/// marca APPROVED al atenderla. Se borra al eliminar la cuenta.
+model PlanRequest {
+  id           String            @id @default(cuid())
+  kind         PlanRequestKind
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Solo en PAID_PLAN.
+  groupId      String?
+  group        Group?            @relation(fields: [groupId], references: [id])
+  message      String?
+  status       PlanRequestStatus @default(PENDING)
+  createdAt    DateTime          @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }
 
 /// Historial de la administración de la plataforma (M-39): quién hizo qué y por qué.

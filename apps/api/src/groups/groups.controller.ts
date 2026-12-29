@@ -31,6 +31,7 @@ export class GroupsController {
 
   @Post('groups')
   @UseGuards(SessionGuard)
+  @Limit({ bucket: 'groups.create', max: 20, windowMs: 60 * 60 * 1000 })
   create(@CurrentUser() user: AuthUser, @Body() body: unknown) {
     return this.groups.createGroup(user, parseBody(createGroupSchema, body));
   }

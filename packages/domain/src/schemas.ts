@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasLink, NO_LINKS_MESSAGE } from './course-creation.js';
 import { MovementType } from './movements.js';
 import { Role } from './permissions.js';
 import { familyNameSchema } from './family-name.js';
@@ -124,9 +125,9 @@ export const inviteMemberSchema = z.object({
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 
 export const createGroupSchema = z.object({
-  schoolName: z.string().trim().min(2).max(120),
+  schoolName: z.string().trim().min(2).max(120).refine((s) => !hasLink(s), NO_LINKS_MESSAGE),
   commune: z.string().trim().max(80).optional(),
-  groupName: z.string().trim().min(2).max(60),
+  groupName: z.string().trim().min(2).max(60).refine((s) => !hasLink(s), NO_LINKS_MESSAGE),
   year: z.number().int().min(2024).max(2100),
   openingBalance: z.number().int().min(0).max(100_000_000).default(0),
 });

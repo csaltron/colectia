@@ -18,10 +18,12 @@ export class AccessController {
         },
       },
     });
-    const byGroup = new Map<string, { id: string; name: string; school: string; roles: string[]; periods: unknown[] }>();
+    const byGroup = new Map<string, { id: string; name: string; school: string; roles: string[]; periods: unknown[]; trialEndsAt?: Date; founder?: boolean }>();
     for (const m of memberships) {
       const g = byGroup.get(m.groupId) ?? { id: m.group.id, name: m.group.name, school: m.group.school.name, roles: [], periods: m.group.periods };
       g.roles.push(m.role);
+      // La prueba y el plan los gestiona la administración del curso; al resto no le sirve.
+      if (m.role === 'ADMIN') Object.assign(g, { trialEndsAt: m.group.trialEndsAt, founder: m.group.founder });
       byGroup.set(m.groupId, g);
     }
     return [...byGroup.values()];

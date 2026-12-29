@@ -14,6 +14,7 @@ La directiva de cada curso decide qué información registra en Colectia, a qui�
 - Tu acceso: los enlaces de ingreso que pides y tus sesiones abiertas. No usamos contraseñas.
 - Tu participación en el curso: rol, familia a la que perteneces, invitaciones recibidas, y la fecha y versión de esta política y de los términos de uso que aceptaste.
 - Tu familia: nombre visible (por ejemplo, «Familia Pérez Soto»), cuotas, pagos, y exenciones con su motivo.
+- Solicitudes que envías a Colectia para crear más cursos o contratar el plan de pago: tipo, curso, mensaje, fecha y respuesta.
 - Pagos que informas: monto, fecha, nota y comprobante.
 - Comprobantes de ingresos y gastos que sube tesorería.
 - Bitácora del curso: quién hizo cada cambio, cuándo, y quién abrió cada comprobante.
@@ -36,6 +37,7 @@ Algunos datos los entregas tú, como tu nombre y tus comprobantes. Otros los ing
 - Darte acceso y mostrarte la información que corresponde a tu rol.
 - Llevar cuotas, pagos, gastos, actividades y rendiciones del curso.
 - Enviarte correos del servicio: enlaces de ingreso, invitaciones, recordatorios de cuotas y el resultado de los pagos que informas.
+- Responder tus solicitudes, y avisar a la administración de Colectia cuando alguien envía una o crea un curso.
 - Cobrar el pago anual de Colectia a quien lo contrata, avisarle su vencimiento y emitir el documento tributario.
 - Dejar registro de los cambios, para que las cuentas se puedan revisar.
 - Proteger el servicio y resolver fallas.
@@ -49,7 +51,8 @@ Tratamos tus datos con tu autorización, que das al aceptar esta política la pr
 - Apoderados: los movimientos, los comprobantes que sube tesorería y la rendición del curso, además de las cuotas y los pagos de su propia familia. No ven qué familia hizo cada pago, pero sí la nota que escribiste al informarlo: aparece en la descripción del movimiento cuando tesorería lo aprueba. No pongas en ella datos que no quieras compartir con el curso.
 - Directiva: lo anterior, las cuotas de todas las familias y la bitácora, que puede mostrar correos de miembros y personas invitadas.
 - Tesorería y administración del curso: lo anterior y los comprobantes que informan los apoderados. La administración ve además la lista completa de miembros e invitaciones, con sus correos.
-- Administración de Colectia: en sus pantallas ve el nombre del curso y del colegio, quién lo creó, los correos de sus administradores y cuántas familias y miembros tiene. No ve sus finanzas ni los nombres de sus familias. Quien opera los sistemas puede acceder a la base de datos solo para mantenerla, resolver fallas o atender una solicitud.
+- Administración de Colectia: en sus pantallas ve el nombre del curso y del colegio, quién lo creó, los correos de sus administradores y cuántas familias y miembros tiene. También ve las solicitudes que le envías, con su mensaje. No ve sus finanzas ni los nombres de sus familias. Quien opera los sistemas puede acceder a la base de datos solo para mantenerla, resolver fallas o atender una solicitud.
+- Personas que invitas: tu nombre y tu correo aparecen en la invitación, para que puedan reconocerte.
 
 Quien descarga una rendición en PDF o Excel queda a cargo de esa copia.
 
@@ -61,13 +64,15 @@ Estos proveedores tratan datos por encargo de Colectia:
 
 - Google Cloud aloja la aplicación, la base de datos y los comprobantes. La base de datos y los comprobantes se guardan en Santiago de Chile. Los registros técnicos pueden quedar en otras ubicaciones de Google.
 - Resend envía los correos. Guarda en Estados Unidos la dirección de destino y el contenido de cada correo por 30 días.
-- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, y ambos pueden tratarlo fuera de Chile.
+- Cloudflare y Gmail reciben lo que escribes a contacto@colectia.cl: Cloudflare reenvía el mensaje y Gmail lo guarda, y ambos pueden tratarlo fuera de Chile. Gmail también recibe los avisos de cursos creados y de solicitudes, con el nombre del curso y del colegio, sin tu nombre ni tu mensaje.
 
-Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso y, en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
+Por eso, los datos que van en un correo salen de Chile: tu dirección, el nombre del curso; en las invitaciones, el nombre y el correo de quien invita; y en los recordatorios, el nombre de tu familia y lo que tiene pendiente.
 
 ## 8. Cuánto tiempo los guardamos
 
 Guardamos los datos mientras tu cuenta y el curso existan. Hoy no hay un plazo que los borre automáticamente al terminar el año, porque las rendiciones anteriores siguen disponibles para el curso. Tampoco los borramos si el curso deja de pagar Colectia: queda en modo de solo lectura, y puedes eliminar tu cuenta igual.
+
+Tus solicitudes a Colectia se guardan mientras tengas cuenta, también si las rechazamos.
 
 Los registros de un pago a Colectia y su documento tributario se guardan por el plazo que exige la ley tributaria, aunque elimines tu cuenta. [PENDIENTE: confirmar el plazo con el contador]
 
@@ -79,7 +84,7 @@ Un dato eliminado sigue un tiempo en las copias de seguridad: los archivos, 7 d�
 
 Puedes eliminar tu cuenta desde el menú de tu avatar, o pedirlo por correo.
 
-Borramos de inmediato tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, y las notas y nombres de archivo de los pagos que informaste, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia.
+Borramos de inmediato tu nombre, tu correo, tus preferencias, tus sesiones y enlaces de ingreso, tus solicitudes a Colectia, y las notas y nombres de archivo de los pagos que informaste, también donde la nota aparece en un movimiento. Tu correo sale además de las invitaciones y de la bitácora. Te enviaremos un correo de constancia. Los correos de invitación que ya se enviaron con tu nombre no se pueden retirar.
 
 Los comprobantes de los pagos que informaste respaldan la rendición. Por eso se conservan mientras el período está abierto y se borran cuando el curso lo cierra. Los de períodos ya cerrados se borran de inmediato. Hasta su borrado los ven las mismas personas que antes: tesorería y la administración del curso.
 

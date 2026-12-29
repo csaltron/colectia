@@ -13,6 +13,7 @@ interface Preview {
   role: Role;
   groupName: string;
   schoolName: string;
+  invitedBy: string | null;
 }
 
 function Accept() {
@@ -48,6 +49,7 @@ function Accept() {
     <form onSubmit={submit} className="flex flex-col gap-gutter-md">
       <div className="rounded-md bg-primary-container/30 border border-primary/30 p-3 text-body-md text-on-surface">
         Te invitaron a <strong>{preview.groupName}</strong> ({preview.schoolName}) como <strong>{RoleLabel[preview.role]}</strong>, con el correo {preview.email}.
+        {preview.invitedBy && <p className="mt-2">Te invita {preview.invitedBy}. Si no conoces a esa persona, no aceptes.</p>}
       </div>
       <Field label="Tu nombre">
         <input required minLength={2} placeholder="María Soto" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />

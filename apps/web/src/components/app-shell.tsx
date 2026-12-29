@@ -22,6 +22,7 @@ const ICONS: Record<string, React.ReactNode> = {
   Bitácora: <path d="M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7M3 4v4h4" />,
   'Mis cursos': <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
   Cursos: <path d="M3 10.5 12 4l9 6.5M5 9v10h14V9" />,
+  Solicitudes: <path d="M4 13h4l2 3h4l2-3h4M4 13v6h16v-6M4 13l3-8h10l3 8" />,
   'Cuentas habilitadas': <path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8-3 2 2 4-4" />,
 };
 

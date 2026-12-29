@@ -1,13 +1,22 @@
-import { ConflictException, GoneException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { familyKey, parseFamilyImport, type CreateGroupInput, type LegalAcceptance, type Role } from '@colectia/domain';
+import { ConflictException, GoneException, HttpException, HttpStatus, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { familyKey, INVITATION_LIMITS, parseFamilyImport, trialEnd, type CreateGroupInput, type LegalAcceptance, type Role } from '@colectia/domain';
 import { readTable } from './family-import.js';
 import { recordLegalAcceptance } from '../auth/legal.js';
 import { hashToken, newToken } from '../auth/tokens.js';
 import { Mailer } from '../mail/mailer.js';
-import { invitationEmail } from '../mail/templates.js';
+import { invitationEmail, inviterLabel } from '../mail/templates.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { PlatformService } from '../platform/platform.service.js';
+import { PlatformService, SUPPORT_ACTOR_ID } from '../platform/platform.service.js';
+
+class InvitationLimitError extends HttpException {
+  constructor(days: number, max: number) {
+    super(
+      `Llegaste al máximo de ${max} invitaciones en ${days === 1 ? '24 horas' : `${days} días`}. ${days === 1 ? 'Sigue mañana' : 'Sigue en unos días'} o escribe a contacto@colectia.cl si necesitas más.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+}
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -28,17 +37,18 @@ export class GroupsService {
 
   /**
    * Crea organización, establecimiento, curso y primer período; quien lo crea queda como administrador.
-   * Solo cuentas habilitadas (M-18). El tope se revisa en la misma transacción, con un candado
+   * Quién puede: PlatformService.creationAccess. La prueba gratis corre desde ahora. El tope se revisa en la misma transacción, con un candado
    * por cuenta para que dos creaciones simultáneas no pasen el tope.
    */
   async createGroup(user: { id: string; email: string }, input: CreateGroupInput) {
     const userId = user.id;
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'group.create:' + userId}))`;
       await this.platform.assertCanCreateGroup(user, tx);
       const org = await tx.organization.create({ data: { name: input.schoolName } });
       const school = await tx.school.create({ data: { organizationId: org.id, name: input.schoolName, commune: input.commune } });
-      const group = await tx.group.create({ data: { schoolId: school.id, name: input.groupName, createdById: userId } });
+      const now = new Date();
+      const group = await tx.group.create({ data: { schoolId: school.id, name: input.groupName, createdById: userId, createdAt: now, trialEndsAt: trialEnd(now) } });
       const period = await tx.period.create({ data: { groupId: group.id, year: input.year, openingBalance: input.openingBalance } });
       await tx.membership.create({ data: { userId, groupId: group.id, role: 'ADMIN' } });
       for (const type of ['INCOME', 'EXPENSE'] as const) {
@@ -47,6 +57,8 @@ export class GroupsService {
       await tx.auditLog.create({ data: { groupId: group.id, actorId: userId, action: 'group.create', entity: 'Group', entityId: group.id, after: input } });
       return { groupId: group.id, periodId: period.id };
     });
+    await this.platform.notifyCourseCreated(user, input);
+    return created;
   }
 
   async createPeriod(groupId: string, userId: string, year: number, openingBalance: number) {
@@ -170,10 +182,12 @@ export class GroupsService {
     );
 
     const preview = rows.map((r) => ({ ...r, action: byKey.has(familyKey(r.displayName)) ? ('skip' as const) : ('create' as const) }));
-    if (opts.dryRun) return { dryRun: true, rows: preview, errors, created: 0, invited: 0 };
+    if (opts.dryRun) return { dryRun: true, rows: preview, errors, created: 0, invited: 0, notInvited: 0 };
 
     let created = 0;
     let invited = 0;
+    // Al llegar al tope de invitaciones, las familias se crean igual; sus invitaciones salen al importar de nuevo.
+    let notInvited = 0;
     for (const r of preview) {
       let familyId = byKey.get(familyKey(r.displayName));
       if (!familyId) {
@@ -182,15 +196,24 @@ export class GroupsService {
         created += 1;
       }
       if (opts.invite && r.email && !pendingInvites.has(r.email) && !(await this.guardianConflict(groupId, r.email, familyId))) {
-        await this.invite(groupId, userId, r.email, 'GUARDIAN', familyId);
+        if (notInvited === 0) {
+          try {
+            await this.invite(groupId, userId, r.email, 'GUARDIAN', familyId);
+            invited += 1;
+          } catch (e) {
+            if (!(e instanceof InvitationLimitError)) throw e;
+            notInvited += 1;
+          }
+        } else {
+          notInvited += 1;
+        }
         pendingInvites.add(r.email);
-        invited += 1;
       }
     }
     await this.prisma.auditLog.create({
       data: { groupId, actorId: userId, action: 'family.import', entity: 'Group', entityId: groupId, after: { created, invited, rows: rows.length, errors: errors.length } },
     });
-    return { dryRun: false, rows: preview, errors, created, invited };
+    return { dryRun: false, rows: preview, errors, created, invited, notInvited };
   }
 
   /** Vista de administración: familias, miembros e invitaciones pendientes. */
@@ -225,15 +248,34 @@ export class GroupsService {
     const pending = await this.prisma.invitation.findFirst({ where: { groupId, email, role, acceptedAt: null, expiresAt: { gt: new Date() } } });
     if (pending) throw new ConflictException('Ya hay una invitación pendiente para ese correo con ese rol. Cancélala si necesitas enviar otra.');
     const token = newToken();
-    const invitation = await this.prisma.invitation.create({
-      data: { groupId, email, role, familyId, tokenHash: hashToken(token), invitedById: userId, expiresAt: new Date(Date.now() + INVITE_TTL_MS) },
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      if (userId !== SUPPORT_ACTOR_ID) await this.assertInvitationQuota(tx, groupId, userId);
+      return tx.invitation.create({
+        data: { groupId, email, role, familyId, tokenHash: hashToken(token), invitedById: userId, expiresAt: new Date(Date.now() + INVITE_TTL_MS) },
+      });
     });
     await this.prisma.auditLog.create({ data: { groupId, actorId: userId, action: 'invitation.create', entity: 'Invitation', entityId: invitation.id, after: { email, role, familyId } } });
     const link = `${process.env.WEB_URL ?? 'http://localhost:3001'}/invitacion?token=${token}`;
     const group = await this.prisma.group.findUniqueOrThrow({ where: { id: groupId }, include: { school: { select: { name: true } } } });
-    await this.mailer.send(invitationEmail(email, link, group.name, group.school.name));
+    const inviter = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } });
+    await this.mailer.send(invitationEmail(email, link, group.name, group.school.name, inviter));
     if (process.env.NODE_ENV !== 'production') return { id: invitation.id, devLink: link };
     return { id: invitation.id };
+  }
+
+  /**
+   * Tope de invitaciones por curso y por cuenta. Cuenta también las canceladas, porque su correo ya salió.
+   * Los candados evitan que envíos simultáneos lo pasen; siempre en el mismo orden, para no bloquearse entre sí.
+   */
+  private async assertInvitationQuota(tx: Prisma.TransactionClient, groupId: string, userId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invite.group:' + groupId}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'invite.user:' + userId}))`;
+    for (const { days, max } of INVITATION_LIMITS) {
+      const createdAt = { gt: new Date(Date.now() - days * 24 * 60 * 60 * 1000) };
+      const byGroup = await tx.invitation.count({ where: { groupId, invitedById: { not: SUPPORT_ACTOR_ID }, createdAt } });
+      const byUser = await tx.invitation.count({ where: { invitedById: userId, createdAt } });
+      if (Math.max(byGroup, byUser) >= max) throw new InvitationLimitError(days, max);
+    }
   }
 
   /**
@@ -257,7 +299,8 @@ export class GroupsService {
       include: { group: { include: { school: { select: { name: true } } } } },
     });
     if (!inv || inv.acceptedAt || inv.expiresAt < new Date()) throw new GoneException('La invitación no es válida o ya fue usada.');
-    return { email: inv.email, role: inv.role, groupName: inv.group.name, schoolName: inv.group.school.name };
+    const inviter = await this.prisma.user.findFirst({ where: { id: inv.invitedById, deletedAt: null }, select: { name: true, email: true } });
+    return { email: inv.email, role: inv.role, groupName: inv.group.name, schoolName: inv.group.school.name, invitedBy: inviter && inviterLabel(inviter) };
   }
 
   /**
