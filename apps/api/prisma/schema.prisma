@@ -67,6 +67,7 @@ model User {
   sessions         Session[]
   consents         Consent[]
   termsAcceptances TermsAcceptance[]
+  courseRequests   CourseCreationRequest[]
 }
 
 /// Token de enlace mágico. Se guarda solo el hash; un solo uso.
@@ -458,6 +459,32 @@ model CourseCreatorGrant {
   revokedAt   DateTime?
 
   @@index([email, revokedAt])
+}
+
+enum CourseRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Solicitud de una persona registrada para que Colectia le permita crear un curso.
+/// Aprobarla crea un CourseCreatorGrant. Se borra al eliminar la cuenta.
+model CourseCreationRequest {
+  id           String              @id @default(cuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schoolName   String
+  groupName    String
+  /// Cargo en la directiva, declarado por la persona. Colectia lo verifica por fuera.
+  position     String
+  phone        String?
+  status       CourseRequestStatus @default(PENDING)
+  createdAt    DateTime            @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }
 
 /// Historial de la administración de la plataforma (M-39): quién hizo qué y por qué.

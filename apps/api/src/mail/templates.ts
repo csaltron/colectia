@@ -85,3 +85,29 @@ export function accountDeletedEmail(to: string, link: string): MailMessage {
     html: layout('Tu cuenta fue eliminada', escape(detail), { label: 'Ver el detalle', href: link }),
   };
 }
+
+/** Aviso a la administración de Colectia. Sin nombre, correo ni teléfono de la persona: esos datos se ven en la app. */
+export function courseRequestEmail(to: string, input: { groupName: string; schoolName: string; link: string }): MailMessage {
+  const detail = `Alguien quiere crear ${input.groupName} · ${input.schoolName} en Colectia.`;
+  return {
+    to,
+    subject: 'Nueva solicitud para crear un curso',
+    text: `${detail}\n\nRevísala aquí: ${input.link}`,
+    html: layout('Nueva solicitud para crear un curso', escape(detail), { label: 'Revisar solicitud', href: input.link }),
+  };
+}
+
+/** Respuesta a quien pidió crear un curso. */
+export function courseRequestReviewedEmail(to: string, input: { approved: boolean; groupName: string; schoolName: string; link: string }): MailMessage {
+  const where = `${input.groupName} · ${input.schoolName}`;
+  const title = input.approved ? 'Ya puedes crear tu curso' : 'No aprobamos tu solicitud';
+  const detail = input.approved
+    ? `Aprobamos tu solicitud para ${where}. Entra a Colectia con este mismo correo y toca «+ Crear curso».`
+    : `Revisamos tu solicitud para crear ${where} y no la aprobamos. Si crees que es un error, escribe a contacto@colectia.cl.`;
+  return {
+    to,
+    subject: `${title} · Colectia`,
+    text: `${detail}\n\n${input.link}`,
+    html: layout(title, escape(detail), { label: 'Entrar a Colectia', href: input.link }),
+  };
+}
